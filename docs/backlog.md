@@ -41,6 +41,12 @@ Why this goal: PLAN §9 steps 1–4 (bench, stream ID search, auto-capture, emul
 | PD-018 | Exact age-of-majority check | rn-dev | V0.3 |
 | PD-019 | Duplicate lookup by per-event HMAC reference | rn-dev (lookup) / android-native-dev (Keystore HMAC provider, PD-061) | V0.3 |
 | PD-020 | Redacted logger and PII pattern scanner | rn-dev (logger) / qa-engineer (scanner) | V0.3 |
+| PD-008 | Field build refuses the public debug signing key (H1) | lead-dev | E0 |
+| PD-021 | Field manifest check becomes an allowlist (M1) | lead-dev | E0 |
+| PD-022 | Field dependency check: exact-coordinate allowlist, no telemetry (M2) | lead-dev | E0 |
+| PD-023 | No console / `android.util.Log` / external URLs in app code (M4, L2) | lead-dev | E0 |
+
+Security review Sprint 0 (`docs/security/review-sprint0.md`) added PD-008 and PD-021…PD-023 to Now. They are small, CI-testable, and protect what Sprint 1 builds. **PD-008 goes first**: no build may reach a device that scans real cards until it is Done.
 
 Owners of PD-011…PD-019 set by ADR-0001 (`docs/adr/0001-parsing-hmac-location-and-bridge-contract.md`): parsers that read raw OCR/MRZ (PD-012, PD-014…PD-017) run in Kotlin `mobile/android/scanner-core` (android-native-dev), because raw OCR text never crosses the bridge. PD-011/PD-013 are a JS reference in `packages/domain` plus a Kotlin port tested against the same vectors in `packages/domain/test-vectors/`. PD-018/PD-019 stay in JS. The criteria are platform-neutral. Wording that names Node (PD-016 AC5) reads as "on the JVM" for Kotlin stories; PO to confirm.
 
@@ -58,6 +64,8 @@ Owners of PD-011…PD-019 set by ADR-0001 (`docs/adr/0001-parsing-hmac-location-
 | PD-037 | Keyboard-free confirmation screen | V0.3 |
 | PD-038 | Manual entry fallback with `#####-#######-#` mask | V0.3 |
 | PD-039 | i18n EN/UR foundation, RTL with LTR numbers | V0.3 |
+| PD-025 | App-wide `FLAG_SECURE` + no recents screenshot (M3), before PD-033 | V0.3 (pulled forward) |
+| PD-024 | ADR-0001 §6 amendment: native, SAS-confirmed QR pairing (H3) | V0.4 (pulled forward, gates PD-061/PD-071/PD-074) |
 | PD-074 | Exchange batch format + import validator (pure, pseudonymized only) | V0.4 (pulled forward, D-5) |
 
 ## Later (Draft, one-liners)
@@ -129,6 +137,48 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
   1. Given `docs/adr/0001-*.md` (ADR naming `NNNN-title.md`), then it decides where these run: ID normalization, ID candidate search, MRZ parse, front parse, majority, HMAC computation (Keystore key) and duplicate lookup. It gives reasons in terms of T-dup, T-fields and testability in CI.
   2. It defines the native-to-JS payload schema (corners, state, quality, fields + confidences) and states whether raw OCR text or MRZ lines may cross the bridge. If they may, it says how they are kept memory-only and cleared.
   3. It states that V0.4 multi-device exchange is by encrypted file via the Android share sheet and file picker (D-5), which needs no `INTERNET` permission. LAN sync and LAN-served Live stay out of scope until OQ-2 is decided.
+  4. (Security review H3) §6 pairing is superseded by PD-024. §4 must not imply that any key material or pairing step crosses the JS bridge.
+
+### PD-008 — Field build refuses the public debug signing key (H1)
+- As a **supervisor**, I want the field APK to be impossible to sign with a publicly known key, so that nobody can push a malicious "update" that reads the event DB, uses its Keystore keys or re-adds `INTERNET`.
+- Ref: PLAN §5.B.2, §7; `docs/security/review-sprint0.md` H1 (`mobile/android/app/build.gradle:42-48,73`, `app/debug.keystore`). Status: **Ready**. Owner: lead-dev (review: security-reviewer). Deps: PD-004, PD-005. **Blocks any use with real cards.**
+- AC
+  1. Given `assembleField` runs with a signing config whose certificate is the RN template debug certificate (or any keystore with password `android`), when no explicit CI-test flag is set, then the build fails with a named rule.
+  2. Given the CI-test flag is set, then the build succeeds but the APK file name and version name carry a non-distributable marker (e.g. `-UNSIGNED-TEST`), and the build log says the APK must not be installed on a field device.
+  3. Given CI, then it publishes no APK or AAB artifact (stays artifact-free) and holds no signing secret.
+  4. Given the check, then a seeded test with the debug certificate fails and one with a fictitious non-debug test keystore passes (the check's own test).
+  5. Given any device that will scan a real card (pilot included), then its APK is signed with the real field signing key from PD-081, and PD-080 pins that certificate's SHA-256. Until then, only fictitious cards are scanned.
+
+### PD-021 — Field manifest check becomes an allowlist (M1)
+- As a **supervisor**, I want the field manifest checked against what is allowed rather than against a list of known bad entries, so that a new library cannot add a permission or an exported component unnoticed.
+- Ref: PLAN §5.B.2; review M1 (`scripts/check-field-manifest.js`). Status: **Ready**. Owner: lead-dev. Deps: PD-004, PD-005.
+- AC
+  1. Given the merged field manifest, then every `uses-permission` is in an explicit allowlist (initially CAMERA, VIBRATE, USE_BIOMETRIC; any addition needs a backlog story), and any other permission fails with a named rule.
+  2. Given the data-extraction rules, then cloud-backup and device-transfer sections exclude every `device_*` domain as well as the default domains.
+  3. Given exported components, then only `MainActivity` (launcher) is exported. Every provider has `exported=false`. Anything else fails.
+  4. Given the manifest, then `android:testOnly` and `android:hasFragileUserData="true"` are absent, and `debuggable` is false.
+  5. Given the built field APK (not only the merged manifest), then the same checks run on its manifest (e.g. via `aapt2 dump`).
+  6. The script's `node --test` self-tests include one seeded violation per rule.
+
+### PD-022 — Field dependency check: exact-coordinate allowlist, no telemetry (M2)
+- As a **participant**, I want the field app to contain no component that can phone home or download code, so that my data cannot leave the phone through a library.
+- Ref: PLAN §3 (ML Kit bundled, no downloadable modules); review M2 (`scripts/check-field-deps.js`). Status: **Ready**. Owner: lead-dev (review: security-reviewer). Deps: PD-004, PD-005.
+- AC
+  1. Given the resolved field runtime classpath, then every artifact matches an exact `group:name` allowlist. Unknown artifacts fail with a named rule. The bundled ML Kit transitive set (e.g. `play-services-mlkit-text-recognition-common`, `firebase-components`) is listed explicitly instead of being caught by a prefix rule.
+  2. Given the graph or the merged manifest, then any `com.google.android.datatransport` artifact, service or receiver fails the check, or is removed in the field manifest (`tools:node="remove"`) and the check verifies the removal.
+  3. Given the allowlist, then it is built from the actual resolved graph (not from memory) and reviewed by security-reviewer.
+  4. Self-tests: one seeded unknown artifact and one datatransport component are reported.
+  5. [PILOT] After 50 fictitious scans on a field build, the app data dir (`run-as` is unavailable on field; use a debuggable twin with the same deps, or a rooted test phone) holds no ML Kit/Firebase telemetry queue, no image and no OCR text.
+
+### PD-023 — No console, `android.util.Log` or external URLs in app code (M4, L2)
+- As a **participant**, I want no code path able to print my data to the system log or open a web link, so that logcat and browsers never see it.
+- Ref: PLAN §5.B.4; review M4 (`.eslintrc.js:47`), L2. Status: **Ready**. Owner: lead-dev (lint), rn-dev, android-native-dev. Deps: PD-020.
+- AC
+  1. Given app and domain code, when lint runs, then every `console.*` call (including `warn`/`error`) fails. Logging goes through the PD-020 logger only.
+  2. Given the field JS bundle, then it contains no `console.*` call from app code (stripped at build; a CI grep on the bundle checks it).
+  3. Given Kotlin code in `pk.pakdraw.*`, then any use of `android.util.Log` (or `println`/`printStackTrace`) fails lint/CI.
+  4. Given app code, then `Linking.openURL` with an `http:`/`https:` literal or a non-literal argument fails lint.
+  5. The PD-020 scan includes logcat captured during instrumented tests and the PD-020 AC5 pilot run (no change to PD-020's scope, only its inputs).
 
 ---
 
@@ -245,6 +295,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
   3. Given seeded positive samples for each pattern, then the scanner reports each one (self-test).
   4. Given the full Jest suite run with log capture, then the scanner reports zero hits, and CI fails otherwise (PD-005 AC3).
   5. [PILOT] On a field build, `adb logcat` captured during 20 fictitious registrations yields zero hits.
+  6. (Review M4) In the field build, the logger writes nothing to logcat. Native code logs only through the same allow-listed schema (PD-023).
 
 ### Next — V0.2 / V0.3 (Draft)
 - **PD-030** Bench metrics schema and aggregator. As a lead dev acting for the agent, I want aggregated-only metrics: corners correct, per-field proposal, exact ID/DOB match, father/husband confusion, MRZ status, per-stage time and correction rate. Raw values never appear. §4.A.3.
@@ -255,7 +306,19 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 - **PD-035** Convex ID-1 quad detection (ratio 1.586 ± 12 %, any rotation), overlay events ≤ 10/s, no false contour on patterned fabric. T-detect [PILOT]. §4.B.2, §9.3–4.
 - **PD-036** Duplicate alert shown before the form, with ticket + origin device and no PII. T-dup [PILOT]. §5.A.1, §9.5.
 - **PD-037** Keyboard-free confirmation screen: confidence highlighting, one-gesture validate, only uncertain fields editable, and essential-uncertain blocks validation. T-reg [PILOT]. §5.A.2, §9.5.
-- **PD-038** Manual entry fallback reachable in one gesture, numeric keypad, `#####-#######-#` mask, same normalization/dup path. §5.A.5.
+- **PD-038** Manual entry fallback reachable in one gesture, numeric keypad, `#####-#######-#` mask, same normalization/dup path. §5.A.5. Review M3/L3 additions: the ID is typed on an **in-app numeric keypad** (no system IME sees it); every other text field has autofill, autocorrect and personalized learning off (`importantForAutofill=no`, `autoCorrect=false`, IME no-personalized-learning flag). Manual duplicate lookups are rate-limited per agent session (threshold set by lead-dev, then locked until supervisor PIN), and the audit stores the count only, never the looked-up reference.
+- **PD-025** App-wide `FLAG_SECURE` (review M3). As a **participant**, I want no screen of the app to be captured by screenshots, screen recording or the recents preview, so that my card and data never leave the app as an image. §5.B.2–3. Owner: android-native-dev. Deps: PD-001. Must be Done before PD-033 shows a camera preview. Draft AC:
+  1. Given `MainActivity.onCreate`, then `FLAG_SECURE` is set before the first frame, for every screen.
+  2. Given API 33+, then `setRecentsScreenshotEnabled(false)` is called. Given older APIs, the recents thumbnail is blank because of `FLAG_SECURE`.
+  3. Given the Live screen (PD-073), then it is the only screen allowed to clear the flag, and only while it shows ticket numbers (or opted-in public names).
+  4. Instrumented test asserts the window flag on the root activity. [PILOT] A screenshot and a screen recording on a field build show a black app window.
+- **PD-024** ADR-0001 §6 amendment: QR pairing (review H3, OQ-16/P-1). As a **supervisor**, I want pairing that a rogue admin screen or a photographed QR cannot hijack, so that per-event keys reach only the devices I approve. §6.2. Owner: lead-dev (review: security-reviewer). Deps: PD-007. Gates PD-061, PD-071, PD-074. Draft AC:
+  1. Given the amended ADR, then pairing runs fully native (no key, share or transcript crosses the bridge; JS receives state and the SAS digits only), and ADR-0001 §4 is amended to say so.
+  2. It specifies P-256 ECDH + HKDF, a SAS derived from the transcript hash and confirmed on **both** devices, QR1 single-use with a 2-min TTL, and AEAD associated data binding transcript hash, event id, device code and expiry.
+  3. It picks **one** import path and says why: `SecretKeyEntry` with zeroed buffers, or a real RSA `WrappedKeyEntry` secure import. It does not claim both.
+  4. It states that the admin's retained wrapped copy is auth-bound, usable only inside an open pairing window, and destroyed at event close.
+  5. It lists the key set from P-1 (K_ref, K_enc, per-device signing key, admin signing key, per-device DB key), each key's rotation rule, and that purge deletes all keys.
+  6. Status of the ADR stays "Proposed" until the owner confirms P-1.
 - **PD-039** i18n EN/UR, Urdu RTL, numbers and IDs rendered LTR. §1 (Langues).
 
 ### Later — V0.2 (Draft)
@@ -266,8 +329,12 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### Later — V0.3 (Draft)
 - **PD-060** Queue mode (warm camera, big ticket number) + expired-card and per-person-cap rules with reason codes. Needs OQ-4 and OQ-13. §5.A.3–4.
-- **PD-061** Per-event Keystore keys (StrongBox if available), encrypted DB, HMAC key never exported (except possibly to paired devices of the same event, see OQ-16). §5.B.1.
-- **PD-062** `FLAG_SECURE` on scanner/identity screens, no recents preview, memory-only buffers zeroed, no temp files, verified on a distributed build after a force-stop. [PILOT]. §5.B.2–3.
+- **PD-061** Per-event Keystore keys (StrongBox if available), encrypted DB, HMAC key never exported (except to paired devices of the same event per P-1, pending owner). §5.B.1. Deps: PD-024. Review H2 criteria (a leaked K_ref makes every reference reversible by brute force):
+  1. Given key creation, then `KeyInfo` security level is TEE or StrongBox. A software-only Keystore blocks the event unless the admin records an exception (reason code, device code) in the audit log.
+  2. Given `KeyguardManager.isDeviceSecure() == false`, then the app refuses to create or import event keys and tells the user to set a screen lock.
+  3. Given K_ref, K_enc and the DB key, then each is created/imported with `setUnlockedDeviceRequired(true)` (API 28+) and is non-exportable.
+  4. Spike, owner android-native-dev: benchmark PDv2 reference = slow-hash(HMAC) (PBKDF2 or Argon2id tuned to ~30–50 ms) on the PD-019 path. Adopt only if PD-019 AC5 (T-dup < 200 ms p95 on an entry-level phone) still holds [PILOT]. Decision recorded in an ADR.
+- **PD-062** Memory-only buffers zeroed, no temp files, verified on a distributed build after a force-stop. [PILOT]. §5.B.2–3. (App-wide `FLAG_SECURE` and no recents preview moved to PD-025; PD-062 re-verifies them on the distributed build.)
 - **PD-063** Agent PIN, inactivity auto-lock, screen wiped on background. Plus the V0.3 gate: 200 fictitious registrations (median/p95, corrections, dup with/without dashes, no plaintext in DB/logs/storage/backup). T-reg, T-rate [PILOT]. §5.B.5, §5.C.
 
 ---
@@ -276,7 +343,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 Multi-device exchange is by encrypted file shared through any channel (D-5). Files transit third-party apps and servers, so every file is treated as hostile on import and as public in transit. Only PD-077 is blocked by OQ-2.
 
 - **PD-070** Local auth for admin/agent/supervisor. One authoritative device per event. Admin registers as A01. Reasoned corrections/invalidations. §6.1.
-- **PD-071** QR pairing (ephemeral key + fingerprint) shown on the admin device, up to 10 devices, revoke. Pairing establishes the event exchange keys (encryption + per-device signing) over the authenticated channel. HMAC key distribution: see OQ-16. §6.2.
+- **PD-071** QR pairing (ephemeral key + fingerprint) shown on the admin device, up to 10 devices, revoke. Pairing establishes the event exchange keys (encryption + per-device signing) over the authenticated channel. HMAC key distribution: see OQ-16 / P-1. §6.2. Deps: PD-024 (implements its amended design: native only, mandatory two-sided SAS, single-use 2-min QR1, admin copy destroyed at close, revocation by sequence, re-pair to rotate K_enc, K_ref non-rotatable).
 - **PD-074** Exchange batch format + import validator (pure, CI-testable with fake keys). As an **admin**, I want a batch format that carries only pseudonymized data and that my device validates before writing anything, so that files passing through WhatsApp or email expose nobody and cannot corrupt the event. §6.3–6.4, §7 (Données minimales). Deps: PD-007, PD-019. Draft criteria:
   1. Given a batch, then its payload holds only: event id, issuer device code, sequence range, operation ids, HMAC references, birth year, ticket numbers, reason codes and business fields. No full or partial ID (suffix excluded until OQ-7), no name (excluded even if the event opted into public names, until OQ-17), no full date, no MRZ/OCR text, no image.
   2. Given a batch, then it is encrypted and authenticated end-to-end (AEAD with the event key) and signed by the issuer device key from PD-071. The header readable without the key reveals nothing beyond a format version and an opaque id.
@@ -284,15 +351,23 @@ Multi-device exchange is by encrypted file shared through any channel (D-5). Fil
   4. Given the same batch imported twice, or an older batch after a newer one, then the second import has no effect and is reported as `replay`.
   5. Given a sequence gap, then the valid part is accepted only if the format allows it (lead-dev decides in ADR) and the gap is reported as `missing_sequence`.
   6. Given the PD-020 scanner run on generated batch plaintext and ciphertext, then it reports zero hits.
-- **PD-075** Export via Android share sheet. As an **agent**, I want to send my new registrations to the admin device in one gesture through any app I have, so that duplicates across devices are caught without Internet in our app. `ACTION_SEND` through a `FileProvider` URI, no `INTERNET` permission. The file name is opaque (format prefix + random id, no event name, person data or date of birth). Exports cover everything since the last acknowledged sequence. The shared file is ciphertext only and is deleted from app storage after the share completes or after a timeout (OQ-18). The admin device can export the consolidated HMAC reference index in the same format, so agents can detect duplicates registered on other devices. §6.3. Deps: PD-071, PD-074.
-- **PD-076** Import via "open with" and file picker. As an **admin**, I want to open a received batch from WhatsApp, email, USB or Bluetooth and see what was accepted or rejected, so that I can merge without a network. The content URI is read as a stream, with no copy to disk. Validation is PD-074. The result screen shows counts and reason codes only. §6.3–6.4. Deps: PD-074.
+  Review M5 criteria (supersede AC2 where stricter; the crypto spec goes in an ADR reviewed by security-reviewer). Deps added: PD-024.
+  7. Given a batch, then it is sign-then-encrypt: the issuer's per-device signing key signs version, message type, event id, device code, sequence range, operation ids and payload hash; the result is encrypted with AES-256-GCM using the cleartext header as associated data.
+  8. Given the cleartext header, then it holds only the format version and a random file id: no event id, key id, device code or count. The importer finds the event by trial decryption.
+  9. Given sequences, then each device's sequence is strictly monotonic. Re-importing an operation id with identical content is a no-op; the same operation id with different content rejects the batch and raises a flag for the supervisor.
+  10. Given a revoked device, then revocation is by sequence: operations up to the last accepted sequence stay, anything later is rejected.
+  11. Given an admin index batch, then it is signed by the admin signing key with an epoch number, and an agent device rejects an epoch lower than or equal to the one it holds (rollback protection).
+  12. Given an incoming file, then its size is checked against a cap before any decryption, the format uses no compression, and references carry a format version so a PDv2 slow-hash reference (PD-061 AC4) can be introduced.
+  13. (L1) Given batch files, then ciphertext length is padded to size buckets.
+- **PD-075** Export via Android share sheet. As an **agent**, I want to send my new registrations to the admin device in one gesture through any app I have, so that duplicates across devices are caught without Internet in our app. `ACTION_SEND` through a `FileProvider` URI, no `INTERNET` permission. The file name is opaque (format prefix + random id, no event name, person data or date of birth). Exports cover everything since the last acknowledged sequence. The shared file is ciphertext only and is deleted per P-3 (OQ-18, pending owner): not on share return, but by a sweep at app start/resume, on the next export, after a 15-min TTL and at event close/purge. The admin device can export the consolidated HMAC reference index in the same format, so agents can detect duplicates registered on other devices. §6.3. Deps: PD-071, PD-074. Review additions: (L1) the share intent sets no `EXTRA_SUBJECT`/`EXTRA_TEXT` and uses a generic MIME type; the user guide documents that third-party apps may retain the file. (L5) The agent-side copy of the admin index holds only reference, ticket number and origin device. (P-3) File lives in `noBackupFilesDir/exports/<random>`, served by a non-exported `FileProvider` with a read-only grant; USB export uses `ACTION_CREATE_DOCUMENT`; QA test: export → force-stop → restart leaves no file after the sweep.
+- **PD-076** Import via "open with" and file picker. As an **admin**, I want to open a received batch from WhatsApp, email, USB or Bluetooth and see what was accepted or rejected, so that I can merge without a network. The content URI is read as a stream, with no copy to disk. Validation is PD-074. The result screen shows counts and reason codes only. The intent filter declares the batch MIME type, never `*/*` (review M5). §6.3–6.4. Deps: PD-074.
 - **PD-072** Merge and closure. A canonical ID maps to one participant (same HMAC reference). Conflicts, missing sequences and absent final batches are reported. The closure report and the supervisor-only closure exception have a logged reason. Gate: file-based exchange instead of the §6.7 isolated router: Android to Android via share sheet, replay by file, revoked device, two divergent records, absent agent, a duplicate registered on two devices at the same time, and a merge of 2,000 registrations from 10 devices [PILOT]. §6.4, §6.7. Deps: PD-076.
 - **PD-073** Draw from a locked snapshot whose hash is shown before the draw. `SecureRandom`, per-person cap, prize stock, result saved before display. Read-only Live showing the ticket number only by default, on the admin screen or by HDMI mirroring. Serving Live to a browser over LAN is part of PD-077. §6.5–6.
 - **PD-077** Continuous LAN sync (push on validation, resume from last ack, HMAC index rebroadcast) and LAN-served Live, on the same import path as PD-076. **Blocked by OQ-2.** §6.3, §6.6.
 
 ## Epic V1 — Field validation (Later, Draft)
-- **PD-080** Data minimization audit, an independent witness recomputing the draw hash, encrypted backup restore, device loss, purge at end of retention, R8/signature check/root warning, native dependency audit. §7. Needs OQ-5.
-- **PD-081** Dress rehearsal (varied devices, indoor/outdoor light, no Internet), bilingual agent/admin manual, incident procedure, signed APKs, replay of this backlog's acceptance criteria (T01–T26 do not exist, D-4) + the §7 additions, legal authorization. [PILOT]. §7. Needs OQ-3 (legal confirmation).
+- **PD-080** Data minimization audit, an independent witness recomputing the draw hash, encrypted backup restore, device loss, purge at end of retention, R8/signature check/root warning, native dependency audit. §7. Needs OQ-5. Review additions: (H1) the signature check pins the release certificate SHA-256 from PD-081; (L4) R8 enabled on the field build with keep rules verified by the full test suite; (L1) purge is crypto-shredding: deleting all event keys (P-1) makes every DB row and every batch copy left in third-party apps unreadable.
+- **PD-081** Dress rehearsal (varied devices, indoor/outdoor light, no Internet), bilingual agent/admin manual, incident procedure, signed APKs (real field signing key, generated and held outside the repo and CI; custody procedure documented; required before any device sees a real card, see PD-008 AC5), replay of this backlog's acceptance criteria (T01–T26 do not exist, D-4) + the §7 additions, legal authorization. [PILOT]. §7. Needs OQ-3 (legal confirmation).
 
 ---
 
@@ -304,6 +379,19 @@ Multi-device exchange is by encrypted file shared through any channel (D-5). Fil
 - **D-5 (2026-12-07, owner, narrows OQ-2)** LAN sync is postponed. Devices exchange **encrypted, signed batch files** through any channel (WhatsApp, email, USB, Bluetooth, share sheet): export by `ACTION_SEND`, import by "open with"/file picker, with the §6.4 validation. Our app needs no `INTERNET` permission for this. Files are end-to-end encrypted and authenticated with event keys from QR pairing. They carry pseudonymized data only, and their file names reveal no personal data. LAN sync and LAN-served Live become PD-077 (Later, blocked by OQ-2). PO call: export/import is now the only multi-device path, so its pure format + validator (PD-074) moves into Next, where it is CI-testable and fixes early what may leave a device. Export/import UI (PD-075/076) leads the V0.4 order. The Sprint 1 goal is unchanged. Consequence: cross-device duplicates are detected at import time, or after the admin index is redistributed, not "in a few seconds" as in §6.3.
 - **D-6 (2026-12-07, owner, partial on OQ-3)** Age of majority = **16, provisional**: a per-event setting that defaults to 16, with legal confirmation still open. **Proposed** (not confirmed) defaults: the reference date is the event day, and a 29 Feb birthday reaches the age on 1 Mar in non-leap years (`leapDayRule = mar1`). Note: with N = 16 the leap-day rule almost never applies (16 is a multiple of 4). It matters if an event sets another age, e.g. 18.
 - **D-7 (2026-12-07, owner, closes OQ-11)** Fictitious test IDs use the prefix `99999-`.
+- **D-8 (2026-12-07, PO)** Security review Sprint 0 (`docs/security/review-sprint0.md`) triaged: H1 → PD-008 (Now, first); M1/M2/M4 → PD-021/022/023 (Now); M3 → PD-025 (Next, before PD-033); H3 → PD-024 (Next, gates PD-061/071/074); H2 → PD-061; M5 → PD-074/076; L1–L5 → PD-038/075/080/023. PD-020 gains AC6 and PD-007 gains AC4 (both were Ready; the additions are testable, so they stay Ready).
+
+## Proposed decisions (security review) — awaiting owner confirmation
+Not final. Stories that depend on them may be refined against them but cannot be marked Ready on that basis until the owner confirms.
+
+- **P-1 (answers OQ-16)** Accept a shared per-event key distributed at QR pairing, with amendments:
+  - Separate keys: K_ref (HMAC references), K_enc (batch encryption), a per-device signing key, an admin signing key, a per-device DB key.
+  - Pairing: P-256 ECDH + HKDF + mandatory SAS confirmed on both devices; import via `SecretKeyEntry`; pairing preconditions (secure lock screen, TEE/StrongBox or logged exception, PD-061).
+  - Admin's wrapped copy is auth-bound and destroyed at event close.
+  - Revocation by sequence; re-pair to rotate K_enc; K_ref is non-rotatable within an event; purge deletes all keys.
+  - Proposed new invariant for `CLAUDE.md` (owner to approve; PO does not edit `CLAUDE.md`): *"Per-event keys are generated on the admin device and are non-exportable in every Keystore after import. Outside a Keystore they exist only (a) transiently in native memory during one SAS-confirmed QR pairing, wrapped under an ephemeral ECDH key, and (b) as an authentication-bound wrapped copy on the admin device, destroyed at event close. They never appear in JS, a batch file, log, export, backup or screenshot. Device signing keys and DB keys never leave their device."*
+- **P-2 (answers OQ-17)** No names in batch files, ever, even if the event opts into public names. The winner's identity is verified at hand-over by rescanning the card on the admin device; the public name is captured then, if the event opted in. (Matches the PO proposal in OQ-17; affects PD-073, PD-074 AC1.)
+- **P-3 (answers OQ-18)** Export via `FileProvider` with a ciphertext-only file in `noBackupFilesDir/exports/<random>`, provider not exported, read-only grant. Deletion by sweep at app start/resume, on the next export, after a 15-min TTL, and at event close/purge — not on share return (Gmail reads the file at send time). USB export via `ACTION_CREATE_DOCUMENT`. QA test: export → force-stop → restart. Proposed invariant amendment: *"No plaintext or PII temporary files. Ciphertext-only batch files may exist in no-backup private storage with an opaque name, for at most 15 minutes."*
 
 ## Open questions
 | # | Question | For | Blocks |
@@ -323,6 +411,8 @@ Multi-device exchange is by encrypted file shared through any channel (D-5). Fil
 | OQ-13 | Ticket number format (per-device prefix such as `A01-0001`?) and printing requirement. | Owner | PD-019 output, PD-060 |
 | OQ-14 | Location and usage authorization of the 14 NADRA faces and of any "spécimen officiel autorisé" for emulated-camera tests. | Owner | PD-031, PD-032 |
 | OQ-15 | Which fields are "essential" (blocking when uncertain)? Proposed: ID and DOB, plus relation and name if public display opt-in is used. | Owner | PD-016 AC3, PD-037 |
-| OQ-16 | Cross-device duplicate detection needs the same per-event HMAC key on every paired device, otherwise references differ. PD-061 says "never exported". Do we transfer the HMAC key once at QR pairing (wrapped, Keystore-imported, never in a batch file), or use another scheme? | Security-reviewer + lead-dev, owner decides | PD-061, PD-071, PD-074, PD-075 |
-| OQ-17 | If an event opts into public names, may names ever travel in batch files (through third-party apps)? PO proposal: no. Names stay on the registering device, and the public display uses ticket numbers or names entered on the admin device. | Owner | PD-074 AC1, PD-073 |
-| OQ-18 | Writing the shared export file (ciphertext, no PII) to app-private storage for `FileProvider`: is that compatible with the "no temp files" invariant, given immediate deletion after sharing? | Security-reviewer, lead-dev | PD-075 |
+| OQ-16 | Cross-device duplicate detection needs the same per-event HMAC key on every paired device, otherwise references differ. PD-061 says "never exported". Do we transfer the HMAC key once at QR pairing (wrapped, Keystore-imported, never in a batch file), or use another scheme? **Security review recommends P-1; awaiting owner.** | Owner decides | PD-024, PD-061, PD-071, PD-074, PD-075 |
+| OQ-17 | If an event opts into public names, may names ever travel in batch files (through third-party apps)? PO proposal: no. Names stay on the registering device, and the public display uses ticket numbers or names entered on the admin device. **Security review recommends P-2; awaiting owner.** | Owner | PD-074 AC1, PD-073 |
+| OQ-18 | Writing the shared export file (ciphertext, no PII) to app-private storage for `FileProvider`: is that compatible with the "no temp files" invariant, given immediate deletion after sharing? **Security review recommends P-3 (15-min TTL sweep, invariant amendment); awaiting owner.** | Owner | PD-075 |
+| OQ-19 | How many district/area prefixes does the 13-digit ID use, and are they public? Determines how fast a leaked K_ref can be brute-forced (review H2) and whether the PDv2 slow-hash reference is needed. Never guessed; NADRA source required. | Owner (NADRA source) | PD-061 AC4 |
+| OQ-20 | Who generates and holds the real field signing key (PD-081), and when? It is needed before **any** device scans a real card, including the pilot (PD-008 AC5), so it may have to be pulled ahead of the rest of PD-081. | Owner + lead-dev | Pilot with real cards, PD-080 |
