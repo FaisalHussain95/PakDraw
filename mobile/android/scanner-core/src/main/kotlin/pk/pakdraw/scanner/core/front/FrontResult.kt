@@ -7,19 +7,28 @@ import pk.pakdraw.scanner.core.model.Field
 import pk.pakdraw.scanner.core.model.FieldSource
 import pk.pakdraw.scanner.core.model.FieldStatus
 import pk.pakdraw.scanner.core.model.Overall
+import pk.pakdraw.scanner.core.model.RelationType
 import pk.pakdraw.scanner.core.model.Sex
 import pk.pakdraw.scanner.core.text.CardDate
 
 /**
- * Which relation label the front carries. PD-017 turns this into `relationType`
- * (`father`/`husband`/`unknown`, never defaulted to father); PD-016 only uses it to anchor
- * `relationName` and to make that field `uncertain` when the label is [NONE] or [BOTH].
+ * Which relation label the front carries. PD-016 uses it to anchor `relationName` (`uncertain`
+ * when [NONE] or [BOTH]); PD-017 turns it into [FrontParse.relationType]: [FATHER] → `father`,
+ * [HUSBAND] → `husband`, [BOTH] / [CONFLICT] / [NONE] → `unknown` (`uncertain`, never
+ * defaulted to father).
  */
 enum class RelationLabel {
   FATHER,
   HUSBAND,
   /** Both labels were read: no automatic choice. */
   BOTH,
+  /**
+   * PD-017 review: relation-label evidence that cannot be trusted. A relation label outside the
+   * relation region, a rejected or partial relation label (`Hsbnd Name`, a lone `Father`)
+   * anywhere on the front, two labels in one block, or a single label with no Latin value under it (it may be a
+   * label-like value). `relationType` is `unknown`, `uncertain`.
+   */
+  CONFLICT,
   /** No relation label read. */
   NONE,
 }
@@ -54,8 +63,15 @@ internal constructor(
     val nameUrdu: Field<String>,
     val relationName: Field<String>,
     val relationLabel: RelationLabel,
-    /** Edits on the relation label match (PD-017 input); -1 when [relationLabel] is NONE. */
+    /** Edits on the whole relation label match (best in-region block); -1 when there is none. */
     val relationLabelEdits: Int,
+    /** Keyword edits (`father`/`husband`, ≤ 1) of that same block; -1 when there is none. */
+    val relationKeywordEdits: Int,
+    /**
+     * PD-017 `relationType`: `father` / `husband` (`proposed`, lower confidence after an edit) or
+     * `unknown` (`uncertain`, confidence 0) for [RelationLabel.NONE] / [RelationLabel.BOTH].
+     */
+    val relationType: Field<String>,
     val gender: Field<Sex>,
     val countryOfStay: Field<String>,
     val dateOfBirth: Field<CardDate>,
@@ -83,7 +99,7 @@ internal constructor(
   fun toFrontFields(identityNumber: Field<String>): FrontFields =
       FrontFields(
           identityNumber = identityNumber,
-          relationType = RELATION_TYPE_PENDING,
+          relationType = relationType,
           name = name,
           nameUrdu = nameUrdu,
           relationName = relationName,
@@ -95,7 +111,8 @@ internal constructor(
       )
 
   override fun toString(): String =
-      "FrontParse(labels=$labelsFound, ignored=$ignoredBlocks, relationLabel=$relationLabel, idRead=$idRead, " +
+      "FrontParse(labels=$labelsFound, ignored=$ignoredBlocks, relationLabel=$relationLabel, " +
+          "relationType=${relationType.status.wire}, idRead=$idRead, " +
           "idCorrected=$idCorrected, name=${name.status.wire}, nameUrdu=${nameUrdu.status.wire}, " +
           "relationName=${relationName.status.wire}, gender=${gender.status.wire}, " +
           "countryOfStay=${countryOfStay.status.wire}, dateOfBirth=${dateOfBirth.status.wire}, " +
@@ -106,15 +123,15 @@ internal constructor(
  * Front fields in the `onResult` shape (ADR-0001 §4.2): every value a `String`, dates ISO
  * `YYYY-MM-DD`, gender `M`/`F`/`X`, ID canonical.
  *
- * [relationType] is in the shape now so the bridge contract is complete, but until PD-017 it is
- * always `unknown` with status `missing`: it is never defaulted to `father`.
+ * [relationType] (PD-017) is `father` / `husband` read from the printed label, or `unknown` with
+ * status `uncertain` when neither or both labels were read: never defaulted to `father`.
  *
  * [overall] applies the PLAN §4.C.5 blocking rule ([EssentialFields]). [toString] is redacted.
  */
 class FrontFields
 internal constructor(
     val identityNumber: Field<String>,
-    /** `father` | `husband` | `unknown` (ADR-0001 §4.2). PD-017 fills it from [RelationLabel]. */
+    /** `father` | `husband` | `unknown` (ADR-0001 §4.2), from [RelationLabel] (PD-017). */
     val relationType: Field<String>,
     val name: Field<String>,
     val nameUrdu: Field<String>,
@@ -159,9 +176,23 @@ object EssentialFields {
       else Overall.BLOCKED_ESSENTIAL_UNCERTAIN
 }
 
-/** Until PD-017: `unknown`, `missing`, confidence 0. Never `father` by default. */
-internal val RELATION_TYPE_PENDING: Field<String> =
-    Field("unknown", 0.0, FieldStatus.MISSING, FieldSource.FRONT)
+/**
+ * PD-030 `relationConfusion` for one sample (PD-017 AC3, bench metric "confusion père/mari"):
+ * `true` when the extracted type is the *other* relation (father read as husband or the reverse),
+ * whatever its status; `false` when it is the expected one or `unknown`; `null` (`n/a`) when the
+ * expected type is itself unknown. Booleans only, so a bench record carries no value.
+ */
+object RelationConfusion {
+  fun of(expected: RelationType, extracted: Field<String>): Boolean? {
+    val other =
+        when (expected) {
+          RelationType.FATHER -> RelationType.HUSBAND
+          RelationType.HUSBAND -> RelationType.FATHER
+          RelationType.UNKNOWN -> return null
+        }
+    return extracted.value == other.wire
+  }
+}
 
 internal inline fun <T : Any, R : Any> Field<T>.mapValue(f: (T) -> R): Field<R> =
     Field(value?.let(f), confidence, status, source, corrected)

@@ -2,6 +2,9 @@ package pk.pakdraw.scanner.core.front
 
 import pk.pakdraw.scanner.core.id.IdCandidateFinder
 import pk.pakdraw.scanner.core.model.Field
+import pk.pakdraw.scanner.core.model.FieldSource
+import pk.pakdraw.scanner.core.model.FieldStatus
+import pk.pakdraw.scanner.core.model.RelationType
 import pk.pakdraw.scanner.core.model.Sex
 import pk.pakdraw.scanner.core.ocr.Box
 import pk.pakdraw.scanner.core.ocr.OcrBlock
@@ -32,6 +35,18 @@ data class FrontParserConfig(
     val overlapIntoLabelHeights: Float = 0.6f,
     /** Labels whose gap is within this of the nearest one are the same row (tie → X overlap). */
     val rowToleranceLabelHeights: Float = 0.75f,
+    /**
+     * PD-017 review: a relation label counts only with its left edge within this of the `Name`
+     * label's (both are printed in the left column).
+     */
+    val relationAlignLabelHeights: Float = 2f,
+    /**
+     * Without an Urdu name line, a relation label's top sits at least this far below the `Name`
+     * label (≥ 3.8 on PD-010, while the Urdu name slot starts by 2.6).
+     */
+    val relationMinBelowNameLabelHeights: Float = 3.2f,
+    /** The Urdu name line starts within this of the `Name` label (≤ 2.6 on PD-010). */
+    val urduNameMaxGapLabelHeights: Float = 4f,
     /** Below this confidence a readable value is `uncertain`, not `proposed`. */
     val minProposedConfidence: Double = 0.6,
     /** Max letter→digit fixes accepted in one ID or date value (PLAN §4.C.3). */
@@ -74,8 +89,11 @@ data class FrontParserConfig(
  * - `Name` zone: first Latin block → [FrontParse.name]; first Arabic-script block →
  *   [FrontParse.nameUrdu], kept as printed.
  * - `Father Name` / `Husband Name`: first Latin block → `relationName`. With both labels or none
- *   (then the second Latin block of the name zone) the value is `uncertain` (PD-017 decides the
- *   relation type).
+ *   (then the second Latin block of the name zone) the value is `uncertain`.
+ * - `relationType` (PD-017) from the relation label ([FrontLabels], ≤ 1 keyword edit), counted
+ *   only inside the relation region (left column, under the Urdu name line, above the Gender
+ *   row) and only when it has a Latin value under it: `father` / `husband` `proposed`. Neither,
+ *   both, or a conflict ([RelationLabel.CONFLICT]) → `unknown`, `uncertain`, never `father`.
  * - `Gender` (`M`/`F`/`X`, or the words), `Country of Stay` (Latin text).
  * - Dates through [CardDate] (any digit script, `.`/`-`/`/`); ISO on the bridge.
  * - ID: every block goes through [IdCandidateFinder] (PD-012). If none of its candidates lies in
@@ -117,6 +135,9 @@ class FrontParser(val config: FrontParserConfig = FrontParserConfig()) {
     var ownerGap = 0f
     /** Value cut from a merged `label value` block: never `proposed` (agent confirms). */
     var fromMerge = false
+    /** Excluded relation-label text (rejected label, lone keyword, two labels in one block). */
+    var relationNoise = false
+    var twoLabels = false
 
     override fun toString(): String = "Seg(len=${text.length})"
   }
@@ -145,12 +166,24 @@ class FrontParser(val config: FrontParserConfig = FrontParserConfig()) {
         labels.add(s)
       } else if (FrontLabels.isStaticText(s.text) || isBareNumber(s.text) || s.text.isBlank()) {
         s.excluded = true
+      } else if (FrontLabels.isRelationLabelNoise(s.text)) {
+        // `Fthr Name`, `Mother Name Naqli`, a lone `Father`: label text, never a value.
+        s.excluded = true
+        s.relationNoise = true
       } else {
         // `Father Name Naqli Khan` in one block: label part + value part bound to it, so the
         // label text never reaches a value and the value is not re-anchored to another zone.
         val pm = FrontLabels.matchPrefix(s.text) ?: continue
+        if (pm.label.keyword != null &&
+            FrontLabels.startsWithRelationLabel(s.text.substring(pm.valueStart))) {
+          // `Husband Name Father Name`: two relation labels in one block. Conflict, no value.
+          s.excluded = true
+          s.relationNoise = true
+          s.twoLabels = true
+          continue
+        }
         val n = s.text.length
-        s.label = FrontLabels.Match(pm.label, pm.edits)
+        s.label = FrontLabels.Match(pm.label, pm.edits, pm.keywordEdits)
         s.labelEnd = pm.labelEnd
         labels.add(s)
         val v = Seg(s.text.substring(pm.valueStart), s.box.sliceX(pm.valueStart, n, n))
@@ -172,7 +205,6 @@ class FrontParser(val config: FrontParserConfig = FrontParserConfig()) {
     // 2. Ownership: nearest label above, overlapping in X.
     for (s in segs) if (s.label == null && !s.excluded && s.owner == null) assignOwner(s, labels, refH)
 
-    fun present(l: FrontLabel) = labels.any { it.label!!.label == l }
     fun edits(l: FrontLabel) = labels.filter { it.label!!.label == l }.minOfOrNull { it.label!!.edits }
     fun owned(vararg ls: FrontLabel): List<Seg> =
         segs.filter { s -> s.owner?.label?.label.let { it != null && it in ls } }
@@ -219,30 +251,49 @@ class FrontParser(val config: FrontParserConfig = FrontParserConfig()) {
         if (urduSeg == null) frontMissing()
         else frontField(urduSeg.text.trim(), labelConfidence(nameEdits) - 0.05, true, minP)
 
-    // 4. Relation.
-    val hasFather = present(FrontLabel.FATHER_NAME)
-    val hasHusband = present(FrontLabel.HUSBAND_NAME)
+    // 4. Relation (PD-017 + review): only labels where the card prints them count.
+    val region = relationRegion(labels, segs, refH)
+    fun inRegion(x: Seg) = region != null && region.contains(x.box)
+    var conflict = false
+    val inFather = ArrayList<Seg>(1)
+    val inHusband = ArrayList<Seg>(1)
+    for (l in labels) {
+      when (l.label!!.label) {
+        FrontLabel.FATHER_NAME -> if (inRegion(l)) inFather.add(l) else conflict = true
+        FrontLabel.HUSBAND_NAME -> if (inRegion(l)) inHusband.add(l) else conflict = true
+        else -> {}
+      }
+    }
+    // Rejected / partial relation-label text anywhere (QA-PD017-1, -2, -4): no automatic type.
+    for (x in segs) if (x.relationNoise) conflict = true
+    val inRelation = inFather + inHusband
+    fun relationOwned(): List<Seg> = segs.filter { it.owner != null && it.owner in inRelation }
+    // QA-PD017-3: a lone label-like block with no Latin value under it may itself be the value
+    // (`Fakher Nami` on a card whose `Husband Name` was not read): no type from it.
+    if (!conflict && inRelation.size == 1 && relationOwned().none { isLatinName(it.text) }) {
+      conflict = true
+    }
     val relationLabel =
         when {
-          hasFather && hasHusband -> RelationLabel.BOTH
-          hasFather -> RelationLabel.FATHER
-          hasHusband -> RelationLabel.HUSBAND
+          conflict -> RelationLabel.CONFLICT
+          inFather.isNotEmpty() && inHusband.isNotEmpty() -> RelationLabel.BOTH
+          inFather.isNotEmpty() -> RelationLabel.FATHER
+          inHusband.isNotEmpty() -> RelationLabel.HUSBAND
           else -> RelationLabel.NONE
         }
+    // Item 6: whole-label and keyword edits come from the same (best) block.
+    val bestFather = bestLabel(inFather)
+    val bestHusband = bestLabel(inHusband)
     val relationEdits =
-        when (relationLabel) {
-          RelationLabel.FATHER -> edits(FrontLabel.FATHER_NAME)!!
-          RelationLabel.HUSBAND -> edits(FrontLabel.HUSBAND_NAME)!!
-          RelationLabel.BOTH ->
-              maxOf(edits(FrontLabel.FATHER_NAME)!!, edits(FrontLabel.HUSBAND_NAME)!!)
-          RelationLabel.NONE -> -1
-        }
+        maxOf(bestFather?.label?.edits ?: -1, bestHusband?.label?.edits ?: -1)
+    val relationKeywordEdits =
+        maxOf(bestFather?.label?.keywordEdits ?: -1, bestHusband?.label?.keywordEdits ?: -1)
+    val relationType = relationTypeField(relationLabel, relationEdits, relationKeywordEdits)
     val relationName: Field<String> =
         when (relationLabel) {
           RelationLabel.FATHER,
           RelationLabel.HUSBAND -> {
-            val seg = owned(FrontLabel.FATHER_NAME, FrontLabel.HUSBAND_NAME)
-                .firstOrNull { isLatinName(it.text) }
+            val seg = relationOwned().firstOrNull { isLatinName(it.text) }
             if (seg == null) frontMissing()
             else
                 seg.text.collapseSpaces().let {
@@ -251,8 +302,14 @@ class FrontParser(val config: FrontParserConfig = FrontParserConfig()) {
                 }
           }
           RelationLabel.BOTH -> {
-            val seg = owned(FrontLabel.FATHER_NAME, FrontLabel.HUSBAND_NAME)
-                .firstOrNull { isLatinName(it.text) }
+            val seg = relationOwned().firstOrNull { isLatinName(it.text) }
+            if (seg == null) frontMissing()
+            else frontField(seg.text.collapseSpaces(), AMBIGUOUS_RELATION, false, minP)
+          }
+          RelationLabel.CONFLICT -> {
+            // Only a value under an in-region label, never the unlabelled-layout guess: with
+            // relation-label text on the card, a free Latin line may be anything.
+            val seg = relationOwned().firstOrNull { isLatinName(it.text) }
             if (seg == null) frontMissing()
             else frontField(seg.text.collapseSpaces(), AMBIGUOUS_RELATION, false, minP)
           }
@@ -340,6 +397,8 @@ class FrontParser(val config: FrontParserConfig = FrontParserConfig()) {
         relationName = relationName,
         relationLabel = relationLabel,
         relationLabelEdits = relationEdits,
+        relationKeywordEdits = relationKeywordEdits,
+        relationType = relationType,
         gender = gender,
         countryOfStay = countryOfStay,
         dateOfBirth = dateOfBirth,
@@ -351,6 +410,100 @@ class FrontParser(val config: FrontParserConfig = FrontParserConfig()) {
         ignoredBlocks = ignoredBlocks,
         parseNanos = System.nanoTime() - t0,
     )
+  }
+
+  /** Best label block: fewest whole-label edits, then fewest keyword edits, then geometry. */
+  private fun bestLabel(segs: List<Seg>): Seg? {
+    var best: Seg? = null
+    for (x in segs) { // geometry-sorted: ties keep the top-left one
+      val b = best?.label
+      val m = x.label!!
+      if (b == null || m.edits < b.edits || (m.edits == b.edits && m.keywordEdits < b.keywordEdits)) {
+        best = x
+      }
+    }
+    return best
+  }
+
+  /** Where the card prints `Father Name` / `Husband Name` (docs/card-layouts.md). */
+  private class RelationRegion(
+      val minLeft: Float,
+      val maxLeft: Float,
+      /** A label's centre must be below this (the Urdu name line's top). */
+      val minCenterY: Float,
+      /** A label's top must be below this (minimum gap when no Urdu name line was read). */
+      val minTopY: Float,
+      /** A label's centre must be above this (the Gender / Country row). */
+      val aboveY: Float,
+  ) {
+    fun contains(b: Box): Boolean =
+        b.left in minLeft..maxLeft && b.centerY > minCenterY && b.top > minTopY &&
+            b.centerY < aboveY
+  }
+
+  /**
+   * PD-017 review (QA-PD017-3): the relation region, in label heights. Anchor: the top-most
+   * `Name` label; none → null (no relation label can be placed, so the type is never proposed).
+   * - Left edge within [FrontParserConfig.relationAlignLabelHeights] of the `Name` label's.
+   * - Not above the Urdu name line (label centre below its top; OCR boxes overlap): the first
+   *   Arabic-script block under the `Name` label in its column, starting within
+   *   [FrontParserConfig.urduNameMaxGapLabelHeights] (so the relation's own Urdu line is never
+   *   taken for it). The Latin name lines sit above it, so a label-like name is never in the
+   *   region. Without an Urdu line, the label top is at least
+   *   [FrontParserConfig.relationMinBelowNameLabelHeights] below the `Name` label.
+   * - Above the first `Gender` / `Country of Stay` / ID / date label below the `Name` label;
+   *   without one, within the name zone reach.
+   */
+  private fun relationRegion(labels: List<Seg>, segs: List<Seg>, refH: Float): RelationRegion? {
+    var name: Seg? = null
+    for (l in labels) if (l.label!!.label == FrontLabel.NAME) {
+      if (name == null || l.box.top < name.box.top) name = l
+    }
+    if (name == null) return null
+    val nb = name.box
+    val tolX = config.xToleranceLabelHeights * refH
+    var urdu: Seg? = null
+    for (x in segs) {
+      if (x.label != null || x.excluded || !isUrduText(x.text)) continue
+      if (gapBelow(x.box, nb, tolX, config.urduNameMaxGapLabelHeights * refH) < 0f) continue
+      if (urdu == null || x.box.top < urdu.box.top) urdu = x
+    }
+    val minCenterY = urdu?.box?.top ?: -Float.MAX_VALUE
+    val minTopY =
+        if (urdu != null) -Float.MAX_VALUE
+        else nb.bottom + config.relationMinBelowNameLabelHeights * refH
+    var aboveY = nb.bottom + config.nameZoneGapLabelHeights * refH
+    for (l in labels) {
+      if (l.label!!.label !in ROW_LABELS || l.box.top <= nb.bottom) continue
+      if (l.box.top < aboveY) aboveY = l.box.top
+    }
+    val align = config.relationAlignLabelHeights * refH
+    return RelationRegion(nb.left - align, nb.left + align, minCenterY, minTopY, aboveY)
+  }
+
+  /**
+   * PD-017: `relationType` from the printed label only. `Father Name` → `father`, `Husband Name`
+   * → `husband`, `proposed` when confidence ≥ [FrontParserConfig.minProposedConfidence]: from
+   * [LABEL_EXACT], −[KEYWORD_EDIT_PENALTY] per keyword edit, −[LABEL_EDIT_PENALTY] per other
+   * label edit. Neither label or both → `unknown`, `uncertain`, confidence 0: never defaulted to
+   * `father`, and the agent picks the relation (or leaves it unknown) on the confirmation screen.
+   * [RelationLabel.CONFLICT] (label out of place, rejected or partial relation-label text anywhere
+   * on the front, two labels in one block, or a lone label-like block with no Latin value) is
+   * `unknown` too.
+   */
+  private fun relationTypeField(label: RelationLabel, edits: Int, keywordEdits: Int): Field<String> {
+    val type =
+        when (label) {
+          RelationLabel.FATHER -> RelationType.FATHER
+          RelationLabel.HUSBAND -> RelationType.HUSBAND
+          RelationLabel.BOTH,
+          RelationLabel.CONFLICT,
+          RelationLabel.NONE ->
+              return Field(RelationType.UNKNOWN.wire, 0.0, FieldStatus.UNCERTAIN, FieldSource.FRONT)
+        }
+    val other = maxOf(0, edits - keywordEdits)
+    val c = LABEL_EXACT - KEYWORD_EDIT_PENALTY * keywordEdits - LABEL_EDIT_PENALTY * other
+    return frontField(type.wire, c, true, config.minProposedConfidence)
   }
 
   // --- Geometry ---------------------------------------------------------------------------------
@@ -625,6 +778,8 @@ class FrontParser(val config: FrontParserConfig = FrontParserConfig()) {
   companion object {
     const val LABEL_EXACT = 0.92
     const val LABEL_EDIT_PENALTY = 0.07
+    /** PD-017: an edit on `father` / `husband` costs more than one elsewhere in the label. */
+    const val KEYWORD_EDIT_PENALTY = 0.12
     const val FIX_PENALTY = 0.15
     const val AMBIGUOUS_RELATION = 0.5
     const val UNLABELLED_RELATION = 0.4
@@ -653,6 +808,10 @@ class FrontParser(val config: FrontParserConfig = FrontParserConfig()) {
     private const val DC = "[0-9OoQDIli|ZzSsGbBgq]"
     private val DATE_TOKEN =
         Regex("(?<![0-9A-Za-z])($DC{1,2})([./-])($DC{1,2})\\2($DC{4})(?![0-9A-Za-z])")
+
+    private val ROW_LABELS =
+        setOf(FrontLabel.GENDER, FrontLabel.COUNTRY_OF_STAY, FrontLabel.IDENTITY_NUMBER,
+            FrontLabel.DATE_OF_BIRTH, FrontLabel.DATE_OF_ISSUE, FrontLabel.DATE_OF_EXPIRY)
 
     private val BLOCK_ORDER =
         compareBy<OcrBlock>({ it.box.top }, { it.box.left }, { it.box.bottom }, { it.box.right },

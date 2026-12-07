@@ -102,8 +102,8 @@ class FrontParserQaTest {
     assertEquals("1990-03-15", f.dateOfBirth.value)
     assertEquals("2020-01-10", f.dateOfIssue.value)
     assertEquals("2030-01-10", f.dateOfExpiry.value)
-    // relationType stays `unknown`/missing until PD-017 (security review follow-up 5).
-    assertTrue(f.byWireName().filterKeys { it != "relationType" }.values.all { it.status == FieldStatus.PROPOSED })
+    assertEquals("father", f.relationType.value) // PD-017
+    assertTrue(f.byWireName().values.all { it.status == FieldStatus.PROPOSED })
     assertEquals(Overall.OK, f.overall)
   }
 
@@ -190,6 +190,7 @@ class FrontParserQaTest {
       assertTrue(v.value?.contains("Father Name") != true, "$k carries the label text")
     }
     assertEquals(NAME, f.name.value)
+    assertEquals("father", f.relationType.value) // PD-017: the merged label still sets the type
   }
 
   @Test
@@ -236,6 +237,8 @@ class FrontParserQaTest {
     val f = fields(c.list())
     // Unlabelled relation is at most uncertain (PD-017); it must never be proposed.
     assertNotEquals(FieldStatus.PROPOSED, f.relationName.status)
+    assertEquals("unknown", f.relationType.value) // PD-017 AC2: never defaulted to father
+    assertEquals(FieldStatus.UNCERTAIN, f.relationType.status)
   }
 
   // --- Date order: birth < issue < expiry -------------------------------------------------------
@@ -411,6 +414,7 @@ class FrontParserQaTest {
     for ((k, v) in f.byWireName()) {
       if (k != "identityNumber") assertNotEquals(FieldStatus.PROPOSED, v.status, k)
     }
+    assertEquals("unknown", f.relationType.value) // Urdu labels are not read (PD-017)
     assertEquals(Overall.BLOCKED_ESSENTIAL_UNCERTAIN, f.overall)
   }
 }
