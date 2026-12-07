@@ -2,6 +2,7 @@
 
 - Status: **Accepted** (lead-dev). §6 (OQ-16, OQ-18) holds **proposals** that wait on security-reviewer and an owner decision.
 - Date: 2026-12-07
+- Amended: 2026-12-07, Amendment A1 (§8, owner decision A: ID and card-date normalization are Kotlin-only). Rows and sections touched by A1 are marked *(A1)*.
 - Story: PD-007. Affects PD-003, PD-011…PD-020, PD-033…PD-038, PD-061, PD-071…PD-076.
 - Review: security-reviewer (required: identity data, crypto, bridge).
 
@@ -21,8 +22,8 @@
 | TD1 MRZ structural parse, check digits | PD-014 | **Kotlin** `scanner-core` | android-native-dev | MRZ lines must not cross the bridge. |
 | NICOP MRZ to identity fields | PD-015 | **Kotlin** `scanner-core` | android-native-dev | Same reason. |
 | Front parser (label-anchored, geometry) and Father/Husband | PD-016, PD-017 | **Kotlin** `scanner-core` | android-native-dev | Its input is raw OCR blocks with boxes. Parsing next to OCR avoids serializing blocks (T-fields) and keeps raw text native. |
-| Canonical ID normalization | PD-011 | **JS reference** in `packages/domain` + **Kotlin port** in `scanner-core` | rn-dev (JS + vectors), android-native-dev (port) | JS needs it for manual entry (PD-038) and edits on the confirmation screen. Kotlin needs it inside the parsers. Both are tested against the same golden vectors (§3). |
-| Card date normalization | PD-013 | **JS reference** + **Kotlin port** | rn-dev, android-native-dev | Same as PD-011: dates are edited in JS and parsed in Kotlin. |
+| Canonical ID normalization *(A1)* | PD-011 | **Kotlin only**, `scanner-core` | android-native-dev | One implementation, no drift. Manual entry and edited IDs (PD-038) send the raw typed string to `hmacReference` (§4.1), which normalizes natively. JS keeps only a display mask (`idInputMask.js`), never used for HMAC or dedup. Spec: golden vectors (§3). |
+| Card date normalization *(A1)* | PD-013 | **Kotlin only**, `scanner-core` | android-native-dev | Native emits dates as ISO `YYYY-MM-DD` (§4.2). JS never parses card-format date text; it only does calendar checks on `{y,m,d}` (`dates.js`, PD-018). |
 | Exact age of majority | PD-018 | **JS** `packages/domain` | rn-dev | Runs on the *confirmed* DOB, which the agent may have edited, together with the event configuration, which is JS-side. Pure and trivially testable. |
 | HMAC reference | PD-061 | **Native** (Keystore `HmacSHA256`, non-exportable key) | android-native-dev | The key never leaves the Keystore. |
 | Duplicate lookup | PD-019 | **JS** `packages/domain` logic + SQLite index (app) | rn-dev | Operates on references only. `hmacProvider` is injected: Keystore-backed in the app, deterministic fake in CI. |
@@ -34,10 +35,11 @@
 - **T-dup**: once the ID is stable, native computes the HMAC with the active event key and emits `idStable { ref }`. JS then does one indexed SQLite lookup by `ref`. The budget is Keystore HMAC (expected tens of ms on entry-level, **to measure**, PD-019 AC5) + lookup (< 20 ms CI proxy) + render. The duplicate alert can show *before* the full-resolution capture and its OCR finish (PLAN §5.A.1).
 - **T-fields**: OCR → parse → fusion run back to back on the native OCR executor. Only the final proposal (a few hundred bytes) crosses the bridge once.
 
-## 3. Keeping the two normalization implementations identical
+## 3. Normalization spec: golden vectors *(A1)*
 
-- Golden vectors live in `packages/domain/test-vectors/*.json` (format in its README). The JS implementation is the reference.
-- Jest and the `scanner-core` tests both run every vector. The `pakdraw.testVectorsDir` system property points Kotlin at the same folder. A case added on one side breaks the other until it is ported.
+- `packages/domain/test-vectors/*.json` are the **single executable specification** of ID and card-date normalization. The normative rules and reason codes are in `packages/domain/test-vectors/README.md`. There is no JS implementation (A1).
+- `scanner-core` tests load these files **directly from that folder** (`pakdraw.testVectorsDir`, or a Gradle `sourceSets`/copy task pointing at it). No checked-in copy anywhere else. A missing vector file fails the build; it is never skipped. Jest checks the schema only.
+- To change a rule: README + vectors in the same change, then Kotlin.
 - PD-010 synthetic fixtures (`fixtures/synthetic/`, JSON only) are read by Kotlin parser tests through `pakdraw.fixturesDir`.
 
 ## 4. Bridge contract (normative)
@@ -53,7 +55,7 @@ TurboModule `PakScanner`, spec `mobile/src/native/NativePakScanner.js` (Flow, co
 | `ensureEventKey(eventId: string)` | `Promise<{ created: boolean, strongBox: boolean }>` | PD-061. |
 | `startSession({ eventId: string, face: 'front'\|'back', autoCapture: boolean })` | `Promise<{ sessionId: string }>` | `eventId` selects the HMAC key. |
 | `captureNow(sessionId)` / `stopSession(sessionId)` / `setTorch(on: boolean)` | `Promise<void>` | Manual shutter always available. |
-| `hmacReference(eventId: string, canonicalId: string)` | `Promise<string>` | Manual entry and edited IDs. Input must already be canonical (`#####-#######-#`), otherwise it rejects with `E_NOT_CANONICAL`. |
+| `hmacReference(eventId: string, idInput: string)` *(A1)* | `Promise<{ ref: string, canonicalId: string }>` | Manual entry and edited IDs. `idInput` is the **raw typed string**; native normalizes it (PD-011 vectors), then computes the ref (§4.4). Rejects with `E_INVALID_ID` if it cannot be normalized. Full contract in §8.2. |
 
 ### 4.2 Native → JS events (codegen `EventEmitter`)
 
@@ -73,7 +75,7 @@ TurboModule `PakScanner`, spec `mobile/src/native/NativePakScanner.js` (Flow, co
     mrz: { present: boolean, checks: { documentNumber, dateOfBirth, dateOfExpiry, composite: 'valid'|'invalid'|'absent' } },
     timings: { detectMs, captureMs, ocrMs, parseMs } }
   ```
-- `onError`: `{ sessionId, code }`. A code only, never a value or a message that contains one.
+- `onError`: `{ sessionId, code }`. A code only, never a value or a message that contains one. `code` is one of the closed list in §8.4 *(A1)*.
 
 ### 4.3 What may cross the bridge
 
@@ -81,6 +83,7 @@ TurboModule `PakScanner`, spec `mobile/src/native/NativePakScanner.js` (Flow, co
 |---|---|
 | Corners, state, quality, hints, timings | Yes |
 | HMAC `ref` (base64url, no padding, 43 chars) | Yes |
+| Raw typed ID string, JS → native, as the `idInput` argument of `hmacReference` only *(A1)* | Yes, under the conditions of §8.3 |
 | Parsed fields above, including full ID, names and full dates | Yes, **only in `onResult`**, because the agent must see them to confirm (PLAN §5.A.2) |
 | Images, frames, bitmaps, base64, image file paths/URIs | **Never** |
 | Raw OCR text or blocks, MRZ lines, document number, addresses, the 12-digit serial, the ghost number | **Never** |
@@ -122,8 +125,66 @@ Cross-device duplicate detection needs identical references, so every device of 
 
 ## 7. Consequences
 
-- Parser stories PD-012, PD-014, PD-015, PD-016 and PD-017 move to **android-native-dev**, in Kotlin `scanner-core`. PD-011 and PD-013 become dual (JS reference + Kotlin port). PD-018 and PD-019 stay JS (**rn-dev**). `docs/backlog.md` owners are updated.
+- Parser stories PD-012, PD-014, PD-015, PD-016 and PD-017 move to **android-native-dev**, in Kotlin `scanner-core`. PD-011 and PD-013 are **Kotlin-only** (A1, android-native-dev). PD-018 and PD-019 stay JS (**rn-dev**). `docs/backlog.md` owners are updated.
 - PD-016 AC5 ("≤ 50 ms p95 in Node") becomes "≤ 50 ms p95 on the JVM (`scanner-core` test)". The PO should confirm the wording.
 - qa-engineer's PD-010 generator writes JSON to `fixtures/synthetic/`. Both Jest and the Kotlin tests consume it.
 - CI needs a JDK for `scanner-core` and the Android SDK for the app module (`.github/workflows/ci.yml`).
 - The bridge stays narrow and versioned (`moduleVersion`). Changes require an ADR amendment.
+
+## 8. Amendment A1 (2026-12-07): normalization is Kotlin-only
+
+- Decision by: owner (decision A). Recorded by: lead-dev. Implemented in JS by commit `77b5ee5` (removes `canonicalId.js`, `digits.js`, `normalizeCardDate`; dedup passes raw input to the injected provider).
+- Review: security-reviewer sign-off required on §8.3 (new data crossing the bridge).
+
+### 8.1 Context
+The original §2/§3 had two implementations of PD-011 and PD-013 (JS reference + Kotlin port) kept in line by shared vectors. That doubles the code that touches full IDs and dates, and every rule change has to land twice. The JS side only needed normalization for manual entry and edits, and those must call native anyway to get the HMAC ref (the key is in the Keystore). So native can normalize at the same call.
+
+### 8.2 Decision: bridge signature
+```
+hmacReference(eventId: string, idInput: string): Promise<{ ref: string, canonicalId: string }>
+```
+- `idInput`: the raw string from the manual-entry or edit field. Any digit script, dash variant, spaces and bidi marks allowed, as in `test-vectors/README.md`. JS checks only `typeof === 'string'`, non-empty and `length <= 64` (UTF-16 units), then sends it unchanged. JS does **not** strip, map digits or reformat it. The display mask is cosmetic only.
+- Native: normalize with the `scanner-core` canonical-ID normalizer → `"PDv1|" + canonicalId` → Keystore `HmacSHA256` for `eventId` → `ref` (§4.4).
+- Resolves with `ref` (43-char base64url) and `canonicalId` (`#####-#######-#`, ASCII digits). The confirmation screen uses `canonicalId` to replace the typed value it shows, so what the agent sees is what was hashed. `canonicalId` is held under the same rules as `onResult.fields.identityNumber` (§4.5) and is never persisted.
+- The app adapter given to `createDuplicateChecker` is `(eventId, idInput) => PakScanner.hmacReference(eventId, idInput).then(r => r.ref)`, so `packages/domain` keeps its `Promise<string>` provider contract.
+- Normalization fails → reject with code **`E_INVALID_ID`**. Optional `userInfo.reason` is one of the vector reason codes `empty` | `invalid_character` | `wrong_length` | `misplaced_separator`, for the UI hint. Neither code nor message contains the input; the message is the code.
+- **`E_NOT_CANONICAL` is retired.** Native never emits it. rn-dev removes it from `INVALID_ID_ERROR_CODES` in `dedup.js` (only `E_INVALID_ID` maps to `invalid_id`).
+
+### 8.3 Raw input crossing JS → native: acceptable
+The raw typed ID crossing JS → native **is acceptable** under "no PII at rest; full ID in memory only". Reasoning:
+- It is not new exposure. JS already holds the typed string in the input state, and the full canonical ID already crosses native → JS in `onResult` (§4.3). Before A1, JS sent the canonical ID across this same call. The raw form contains the same 13 digits plus formatting.
+- A TurboModule call is in-process (JSI → JNI). There is no IPC, file, intent, or serialization to disk.
+- It does not change "at rest": nothing in this path writes to disk.
+
+Conditions (block the diff if any is missing):
+1. Only `hmacReference` takes `idInput`. No other method, event or `userInfo` carries the ID (raw or canonical) JS → native.
+2. Native does not log it, does not hold it beyond the call, does not cache input → ref, and converts it to a `CharArray`/`ByteArray` that is zeroed after `doFinal`, as in §4.5. The JNI `String` copy is the accepted residual risk in §4.5.
+3. Errors carry a code (and at most the reason enum), never the input or a message built from it. `toString()` of normalizer results stays redacted.
+4. JS does not log the argument, put it in navigation params, a retry queue or any store, and drops it when the screen state is cleared (§4.5).
+5. Both sides cap the input at 64 UTF-16 units. Native rejects longer input with `E_INVALID_ID` (`wrong_length`) before any processing.
+
+### 8.4 Native error codes (closed list, normative)
+Every promise rejection from `PakScanner` and every `onError.code` is exactly one of these codes. JS validates codes against this list (rn-dev replaces the open `E_[A-Z0-9_]+` regex in `logger.js` with it); anything else is reported as `E_UNKNOWN`. Adding a code needs an amendment to this ADR.
+
+| Code | Raised by | Meaning |
+|---|---|---|
+| `E_INVALID_ARGUMENT` | any method | Malformed argument other than the ID: bad `eventId`/`sessionId` shape, unknown `face`, wrong type. |
+| `E_INVALID_ID` | `hmacReference` | `idInput` cannot be normalized to a canonical ID (§8.2). Maps to dedup `invalid_id`. |
+| `E_NO_EVENT_KEY` | `hmacReference`, `startSession` | No HMAC key for `eventId` (call `ensureEventKey` first, or the event was purged). |
+| `E_KEYSTORE` | `ensureEventKey`, `hmacReference`, `onError` | Keystore failure: key generation, import or HMAC computation. |
+| `E_CAMERA_PERMISSION` | `startSession`, `onError` | Camera permission not granted or revoked mid-session. |
+| `E_CAMERA_UNAVAILABLE` | `startSession`, `onError` | Camera cannot be opened or bound (in use, hardware error, disconnected). |
+| `E_SESSION_NOT_FOUND` | `captureNow`, `stopSession` | Unknown or already stopped `sessionId`. |
+| `E_SESSION_BUSY` | `startSession`, `captureNow` | A session is already active, or a capture is already in progress. |
+| `E_CAPTURE_FAILED` | `captureNow`, `onError` | Full-resolution capture failed. |
+| `E_OCR_FAILED` | `onError` | OCR or parse failed on the captured frame (including a model not loaded). |
+| `E_INTERNAL` | any | Unexpected native exception. The native side catches it at the module boundary and maps it here. |
+| `E_UNKNOWN` | JS only | Produced by `toErrorCode` when a rejection has no code from this list. Native never emits it. |
+
+All codes match `^E_[A-Z_]+$` (no digits). `preload()` reports load failures in its result (`urdu: 'failed'`) and does not reject, except with `E_INTERNAL`. `getInfo()` does not throw.
+
+### 8.5 Consequences
+- **android-native-dev**: `hmacReference` takes `idInput` and returns `{ ref, canonicalId }`. Update `NativePakScanner.js` spec when the method is added. Map every failure to §8.4 at the module boundary. Load vectors directly from `packages/domain/test-vectors/` (Gradle `sourceSets` test resources or a copy task in `scanner-core/build.gradle.kts`). After `feat/sprint1-android` merges, **delete** `scanner-core/src/test/resources/vectors/` and the `Vectors.fromResource` path; `Vectors.shared` must fail, not return `null`, when the folder or file is missing. Align `CardDate.Reason` with the vector reason codes (`empty`, `invalid_character`, `invalid_format`, `year_out_of_range`, `invalid_date`); the branch currently has `format` / `impossible_date`.
+- **rn-dev**: drop `E_NOT_CANONICAL` from `INVALID_ID_ERROR_CODES`; replace `ERROR_CODE_PATTERN` with the §8.4 list; write the provider adapter in §8.2; show `canonicalId` after a successful `hmacReference`.
+- **qa-engineer**: a test that each code in §8.4 is accepted by the logger and any other `E_*` string becomes `E_UNKNOWN`; an instrumented test that `hmacReference` with each `canonical-id.json` case returns the expected `canonicalId` or `E_INVALID_ID` with the right reason; PD-020 log scan covers the manual-entry path.
+- **security-reviewer**: sign off §8.3 and §8.4.

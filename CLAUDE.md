@@ -33,7 +33,7 @@ Definition of Done: acceptance criteria met, tests green, no invariant broken, d
 
 - **Offline**: no `INTERNET` permission in the field build; no downloadable Play Services modules (ML Kit *bundled* only, no ML Kit Document Scanner).
 - **No images over the JS bridge**: native returns only corners, state, quality score, extracted fields + confidences. No base64, no frames.
-- **No PII at rest**: store only the per-event HMAC reference (key in Android Keystore, never exported), birth year, suffix and business fields. Full ID number, full DOB, card images, addresses, MRZ lines and raw OCR text live in memory only and are overwritten after extraction. No temp files.
+- **No PII at rest**: store only the per-event HMAC reference (the HMAC key leaves the admin device only through the pairing QR, and is stored Keystore-wrapped on each device; ADR-0004), birth year, suffix and business fields. Full ID number, full DOB, card images, addresses, MRZ lines and raw OCR text live in memory only and are overwritten after extraction. No temp files.
 - **Logs and exports are redacted**: no ID number, name, full date or address. An automated test scans logs/exports for these patterns.
 - `allowBackup=false`, empty data-extraction rules, `FLAG_SECURE` on scanner and identity screens.
 - Public display (Live/export) shows the ticket number only unless the event explicitly opts in.
@@ -46,11 +46,11 @@ Definition of Done: acceptance criteria met, tests green, no invariant broken, d
 - Layout (npm workspaces, ADR-0002):
   - `mobile/`: RN 0.88 app (`@pakdraw/mobile`), JS/JSX, Android only. Screens in `mobile/src/screens/`. TurboModule specs in `mobile/src/native/Native*.js` are Flow-typed for codegen; nothing else uses types.
   - `mobile/android/app/`: Kotlin app module. The `PakScanner` TurboModule/bridge code lives in package `pk.pakdraw.scanner`.
-  - `mobile/android/scanner-core/`: pure Kotlin/JVM (no Android imports, no I/O) for the ID matcher and stability, the MRZ/front parsers and the normalization port. Tests need only a JDK: `cd mobile/android && ./gradlew -p scanner-core test`.
-  - `packages/domain/` (`@pakdraw/domain`): pure CommonJS business rules (normalization reference, majority, dedup lookup, batch format, draw). Lint bans React/RN, I/O, network and storage. Golden vectors shared with Kotlin go in `packages/domain/test-vectors/`.
+  - `mobile/android/scanner-core/`: pure Kotlin/JVM (no Android imports, no I/O) for the ID matcher and stability, the MRZ/front parsers and ID/card-date normalization. Tests need only a JDK: `cd mobile/android && ./gradlew -p scanner-core test`.
+  - `packages/domain/` (`@pakdraw/domain`): pure CommonJS business rules (majority, dedup lookup, batch format, draw). ID and card-date normalization are Kotlin-only (ADR-0001 A1). Lint bans React/RN, I/O, network and storage. Its `test-vectors/` hold the golden vectors, the executable spec that Kotlin `scanner-core` tests load.
   - `fixtures/synthetic/`: generated fictitious JSON fixtures (PD-010). `scripts/`: CI checks (`check-field-manifest.js`, `check-field-deps.js`) with `node --test` self-tests. `docs/adr/`: ADRs `NNNN-title.md`.
 - Where code runs and what may cross the JS bridge: **`docs/adr/0001-parsing-hmac-location-and-bridge-contract.md`**. Raw OCR, MRZ lines and images stay native, and parsers that read them are Kotlin.
-- Variants (ADR-0003): `debug` (app id `pk.pakdraw.app.debug`, Metro, INTERNET) and `field` (the only distributable build, no INTERNET). `release` is disabled. Build the field APK with `./gradlew :app:assembleField`.
+- Variants (ADR-0003): `debug` (app id `pk.pakdraw.app.debug`, Metro, INTERNET) and `field` (the only distributable build, no INTERNET). `release` is disabled. Build the field APK with `./gradlew :app:assembleField`; it needs the owner's key in the gitignored `signing/` (see `signing/README.md`, PD-008) and refuses any debug key. CI and local tests use `-PpakdrawCiUnsignedField=true`, which yields an unsigned `pakdraw-UNSIGNED-TEST-DO-NOT-INSTALL-*` APK that must never be installed on a field device. No keystore or signing file is ever tracked.
 - Commands (repo root): `npm ci`, `npm run lint`, `npm test` (domain + mobile + scripts), `npm run ci:js`, `npm run ci:android` (needs JDK 17 + Android SDK). Branches: `feat/PD-###-slug`.
 - Card layouts actually observed (NICOP TD1 MRZ, CNIC Urdu-only back, Father/Husband label): `docs/card-layouts.md`. Real card photos stay in the gitignored `specimens-private/` and are never copied into tests, docs or commits.
 - Canonical ID: 13 digits, format `#####-#######-#`; normalize Arabic/Urdu/Latin digits and dash variants before HMAC.
