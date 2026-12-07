@@ -11,8 +11,9 @@
  * address:
  *   - reasonCode   one of the registered domain reason codes (closed set)
  *   - errorCode    native code 'E_[A-Z0-9_]+' with at most 2 digits
- *   - ticketNumber integer 0..999999, or 'A01-0001'-style token, <= 6 digits
- *   - deviceCode   'A01'-style token, 1 uppercase letter + up to 3 [A-Z0-9]
+ *   - ticketNumber integer 0..999999, or '0042' / 'A01-0042'-style token
+ *                  (prefix = deviceCode), <= 6 digits in total
+ *   - deviceCode   'A01'-style token: 1-2 uppercase letters + 1-3 digits
  *   - attemptId    integer 0..999999 (session counter, not random text)
  *   - count        integer 0..1,000,000
  *   - *Ms          duration, finite number 0..600,000
@@ -36,6 +37,7 @@ const LOG_LEVELS = Object.freeze(['info', 'warn', 'error']);
 
 const LOG_EVENTS = Object.freeze([
   'app_started',
+  'app_error',
   'event_selected',
   'models_preloaded',
   'scanner_started',
@@ -72,6 +74,7 @@ const VIOLATIONS = Object.freeze({
 const MAX_DURATION_MS = 600000;
 const MAX_COUNT = 1000000;
 const MAX_SMALL_INT = 999999;
+const ERROR_CODE_PATTERN = /^E_[A-Z][A-Z0-9_]{0,39}$/;
 
 const digitCount = s => (s.match(/[0-9]/g) || []).length;
 const isIntIn = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
@@ -83,15 +86,14 @@ function makeFieldValidators(reasonCodes) {
   return Object.freeze({
     reasonCode: v => typeof v === 'string' && reasons.has(v),
     errorCode: v =>
-      typeof v === 'string' &&
-      /^E_[A-Z][A-Z0-9_]{0,39}$/.test(v) &&
-      digitCount(v) <= 2,
+      typeof v === 'string' && ERROR_CODE_PATTERN.test(v) && digitCount(v) <= 2,
     ticketNumber: v =>
       isIntIn(v, 0, MAX_SMALL_INT) ||
       (typeof v === 'string' &&
-        /^(?:[A-Z]{1,3}[0-9]{0,2}-)?[0-9]{1,6}$/.test(v) &&
+        /^(?:[A-Z]{1,2}[0-9]{1,3}-)?[0-9]{1,6}$/.test(v) &&
         digitCount(v) <= 6),
-    deviceCode: v => typeof v === 'string' && /^[A-Z][A-Z0-9]{0,3}$/.test(v),
+    // At least one digit: a bare word (e.g. a short name) is never a code.
+    deviceCode: v => typeof v === 'string' && /^[A-Z]{1,2}[0-9]{1,3}$/.test(v),
     attemptId: v => isIntIn(v, 0, MAX_SMALL_INT),
     count: v => isIntIn(v, 0, MAX_COUNT),
     durationMs: isDuration,
@@ -187,44 +189,59 @@ function createLogger(options) {
     });
   }
 
+  /**
+   * Returns [violation, fieldName?] or a snapshot of the validated fields.
+   * Each value is read exactly once, so a getter cannot pass validation and
+   * then return something else when the record is built.
+   */
   function validate(level, event, fields) {
     if (!LOG_LEVELS.includes(level)) {
-      return [VIOLATIONS.UNKNOWN_LEVEL];
+      return { violation: [VIOLATIONS.UNKNOWN_LEVEL] };
     }
     if (typeof event !== 'string' || !events.has(event)) {
-      return [VIOLATIONS.UNKNOWN_EVENT];
+      return { violation: [VIOLATIONS.UNKNOWN_EVENT] };
     }
+    const values = {};
     if (fields === undefined) {
-      return null;
+      return { values };
     }
     if (!isPlainObject(fields)) {
-      return [VIOLATIONS.INVALID_FIELDS];
+      return { violation: [VIOLATIONS.INVALID_FIELDS] };
+    }
+    if (Object.getOwnPropertySymbols(fields).length > 0) {
+      return { violation: [VIOLATIONS.UNKNOWN_FIELD] };
     }
     for (const key of Object.keys(fields)) {
       if (!Object.prototype.hasOwnProperty.call(validators, key)) {
         // Unknown keys are not echoed: a key may itself be free text.
-        return [VIOLATIONS.UNKNOWN_FIELD];
+        return { violation: [VIOLATIONS.UNKNOWN_FIELD] };
       }
-      if (!validators[key](fields[key])) {
-        return [VIOLATIONS.INVALID_VALUE, key];
+      const value = fields[key];
+      if (!validators[key](value)) {
+        return { violation: [VIOLATIONS.INVALID_VALUE, key] };
       }
+      values[key] = value;
     }
-    return null;
+    return { values };
   }
 
   function log(level, event, fields) {
-    const violation = validate(level, event, fields);
-    if (violation) {
-      reject(violation[0], violation[1]);
+    let checked;
+    try {
+      checked = validate(level, event, fields);
+    } catch (e) {
+      // A throwing getter or proxy trap: treat as invalid, never rethrow it.
+      checked = { violation: [VIOLATIONS.INVALID_FIELDS] };
+    }
+    if (checked.violation) {
+      reject(checked.violation[0], checked.violation[1]);
       return;
     }
     seq += 1;
     const record = { level, event, seq };
-    if (fields) {
-      for (const key of FIELD_ORDER) {
-        if (Object.prototype.hasOwnProperty.call(fields, key)) {
-          record[key] = fields[key];
-        }
+    for (const key of FIELD_ORDER) {
+      if (Object.prototype.hasOwnProperty.call(checked.values, key)) {
+        record[key] = checked.values[key];
       }
     }
     emit(record);
@@ -235,6 +252,20 @@ function createLogger(options) {
     warn: (event, fields) => log('warn', event, fields),
     error: (event, fields) => log('error', event, fields),
   });
+}
+
+/**
+ * For `catch` blocks: returns `err.code` when it is a valid native error code
+ * ('E_...', <= 2 digits), else 'E_UNKNOWN'. Never reads `err.message`, which
+ * may contain a value. Use: logger.error('scanner_error', { errorCode: toErrorCode(e) }).
+ */
+function toErrorCode(err) {
+  const code = err && typeof err === 'object' ? err.code : undefined;
+  return typeof code === 'string' &&
+    ERROR_CODE_PATTERN.test(code) &&
+    digitCount(code) <= 2
+    ? code
+    : 'E_UNKNOWN';
 }
 
 /** One line, fixed key order: `level=info event=x seq=1 reasonCode=y`. */
@@ -261,4 +292,5 @@ module.exports = {
   LogSchemaError,
   createLogger,
   formatLogRecord,
+  toErrorCode,
 };
