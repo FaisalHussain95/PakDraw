@@ -1,6 +1,6 @@
 /**
- * App logger (PD-020). The ONLY place in app code allowed to touch `console`
- * (see mobile/src/.eslintrc.js). Everything else logs through `log`:
+ * App logger (PD-020). App code never touches `console` (root .eslintrc.js);
+ * the only console access is the sink in ./consoleSink.js. Log through `log`:
  *
  *   import { log, toErrorCode } from '../log';
  *   log.warn('eligibility_refused', { reasonCode, attemptId });
@@ -11,7 +11,13 @@
  * non-strict, a bad call is dropped and replaced by `log_rejected`, and info
  * records are not written to logcat at all.
  */
-import { createLogger, formatLogRecord, toErrorCode } from '@pakdraw/domain';
+import {
+  createLogger,
+  formatLogRecord,
+  toErrorCode,
+  toDurationMs,
+} from '@pakdraw/domain';
+import { consoleWrite } from './consoleSink';
 
 const LEVEL_RANK = { info: 0, warn: 1, error: 2 };
 
@@ -39,17 +45,5 @@ export function createAppLogger(options = {}) {
   });
 }
 
-/* eslint-disable no-console -- the single sanctioned console sink (PD-020) */
-function consoleWrite(level, line) {
-  if (level === 'error') {
-    console.error(line);
-  } else if (level === 'warn') {
-    console.warn(line);
-  } else {
-    console.info(line);
-  }
-}
-/* eslint-enable no-console */
-
 export const log = createAppLogger();
-export { toErrorCode };
+export { toErrorCode, toDurationMs };

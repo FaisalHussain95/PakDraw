@@ -8,6 +8,8 @@ const {
   LOG_EVENTS,
   LOG_FIELDS,
   DOMAIN_REASON_CODES,
+  ERROR_CODES,
+  toDurationMs,
   MAJORITY_REASONS,
   DEDUP_REASONS,
 } = require('../src');
@@ -52,7 +54,7 @@ describe('createLogger (PD-020)', () => {
     it('emits a frozen record with level, event, seq and fields in fixed order', () => {
       const { records, logger } = setup();
       logger.info('lookup_completed', {
-        lookupMs: 12.5,
+        lookupMs: 12,
         hmacMs: 30,
         reasonCode: 'invalid_id',
         ticketNumber: 'A01-0042',
@@ -70,7 +72,7 @@ describe('createLogger (PD-020)', () => {
           deviceCode: 'A01',
           count: 3,
           hmacMs: 30,
-          lookupMs: 12.5,
+          lookupMs: 12,
         },
         { level: 'warn', event: 'app_locked', seq: 2 },
       ]);
@@ -96,7 +98,7 @@ describe('createLogger (PD-020)', () => {
 
     it('accepts every field shape at its bounds', () => {
       const { records, logger } = setup();
-      logger.error('scanner_error', { errorCode: 'E_KEYSTORE_2' });
+      logger.error('scanner_error', { errorCode: 'E_KEYSTORE' });
       logger.info('registration_saved', {
         ticketNumber: 999999,
         attemptId: 0,
@@ -191,6 +193,11 @@ describe('createLogger (PD-020)', () => {
       ['reasonCode', 'OF_AGE'],
       ['errorCode', 'E_'],
       ['errorCode', 'e_lower'],
+      // Well-formed but unregistered: the set is closed (ADR-0001 A1).
+      ['errorCode', 'E_KEYSTORE_2'],
+      ['errorCode', 'E_NOT_CANONICAL'],
+      ['errorCode', 'E_FICTITIOUS_NAME'],
+      ['errorCode', 'E_ALI'],
       ['ticketNumber', -1],
       ['ticketNumber', 1000000],
       ['ticketNumber', 1.5],
@@ -205,6 +212,10 @@ describe('createLogger (PD-020)', () => {
       ['count', -1],
       ['count', 1000001],
       ['durationMs', -0.1],
+      ['durationMs', -1],
+      ['durationMs', 12.5],
+      ['lookupMs', 0.1],
+      ['hmacMs', 1e-9],
       ['durationMs', 600001],
       ['durationMs', NaN],
       ['durationMs', Infinity],
@@ -359,9 +370,12 @@ describe('toErrorCode', () => {
   it.each([
     [{ code: 'E_KEYSTORE' }, 'E_KEYSTORE'],
     [
-      Object.assign(new Error('99999-1234567-1'), { code: 'E_NOT_CANONICAL' }),
-      'E_NOT_CANONICAL',
+      Object.assign(new Error('99999-1234567-1'), { code: 'E_INVALID_ID' }),
+      'E_INVALID_ID',
     ],
+    // Retired by ADR-0001 A1, and any unregistered well-formed code.
+    [{ code: 'E_NOT_CANONICAL' }, 'E_UNKNOWN'],
+    [{ code: 'E_SOMETHING_NEW' }, 'E_UNKNOWN'],
     [new Error('99999-1234567-1'), 'E_UNKNOWN'],
     [{ code: 'E_99999123' }, 'E_UNKNOWN'],
     [{ code: 'free text' }, 'E_UNKNOWN'],
@@ -373,9 +387,75 @@ describe('toErrorCode', () => {
     expect(toErrorCode(err)).toBe(expected);
   });
 
+  it('a throwing code getter gives E_UNKNOWN and is not rethrown', () => {
+    const err = {
+      get code() {
+        throw new Error('99999-1234567-1');
+      },
+    };
+    expect(toErrorCode(err)).toBe('E_UNKNOWN');
+  });
+
+  it('every registered code passes through and is loggable', () => {
+    const { records, logger } = setup();
+    expect(ERROR_CODES).toEqual(
+      expect.arrayContaining([
+        'E_INVALID_ARGUMENT',
+        'E_INVALID_ID',
+        'E_NO_EVENT_KEY',
+        'E_KEYSTORE',
+        'E_CAMERA_PERMISSION',
+        'E_CAMERA_UNAVAILABLE',
+        'E_SESSION_NOT_FOUND',
+        'E_SESSION_BUSY',
+        'E_CAPTURE_FAILED',
+        'E_OCR_FAILED',
+        'E_INTERNAL',
+        'E_UNKNOWN',
+      ]),
+    );
+    expect(ERROR_CODES).toHaveLength(12);
+    expect(Object.isFrozen(ERROR_CODES)).toBe(true);
+    for (const code of ERROR_CODES) {
+      expect(toErrorCode({ code })).toBe(code);
+      logger.error('scanner_error', { errorCode: code });
+    }
+    expect(records).toHaveLength(ERROR_CODES.length);
+  });
+
   it('its output is always accepted by the logger', () => {
     const { records, logger } = setup();
     logger.error('app_error', { errorCode: toErrorCode(new Error('boom')) });
     expect(records[0].errorCode).toBe('E_UNKNOWN');
+  });
+});
+
+describe('toDurationMs', () => {
+  it.each([
+    [0, 0],
+    [12.4, 12],
+    [12.5, 13],
+    [0.2, 0],
+    [600000, 600000],
+    [600000.4, 600000],
+    [900000, 600000],
+  ])('%p -> %p', (ms, expected) => {
+    expect(toDurationMs(ms)).toBe(expected);
+  });
+
+  it.each([[-1], [-0.1], [NaN], [Infinity], ['12'], [null], [undefined]])(
+    '%p -> undefined (strict logger then rejects it)',
+    ms => {
+      expect(toDurationMs(ms)).toBeUndefined();
+      expect(() =>
+        setup().logger.info('lookup_completed', { lookupMs: toDurationMs(ms) }),
+      ).toThrow(LogSchemaError);
+    },
+  );
+
+  it('rounded values are accepted by the logger', () => {
+    const { records, logger } = setup();
+    logger.info('lookup_completed', { lookupMs: toDurationMs(3.7) });
+    expect(records[0].lookupMs).toBe(4);
   });
 });

@@ -10,13 +10,15 @@
  * tokens. None of the shapes can hold a 13-digit ID, a full date, a name or an
  * address:
  *   - reasonCode   one of the registered domain reason codes (closed set)
- *   - errorCode    native code 'E_[A-Z0-9_]+' with at most 2 digits
+ *   - errorCode    one of the registered ERROR_CODES (closed set, ADR-0001
+ *                  amendment A1 §8.4 + 'E_UNKNOWN'); use toErrorCode(e)
  *   - ticketNumber integer 0..999999, or '0042' / 'A01-0042'-style token
  *                  (prefix = deviceCode), <= 6 digits in total
  *   - deviceCode   'A01'-style token: 1-2 uppercase letters + 1-3 digits
  *   - attemptId    integer 0..999999 (session counter, not random text)
  *   - count        integer 0..1,000,000
- *   - *Ms          duration, finite number 0..600,000
+ *   - *Ms          duration, integer ms 0..600,000 (callers round, e.g.
+ *                  toDurationMs(end - start))
  *
  * Violations (unknown event, unknown field, bad value, non-plain fields):
  *   - strict mode (dev/test, the default): throws LogSchemaError at call time.
@@ -71,22 +73,42 @@ const VIOLATIONS = Object.freeze({
   INVALID_VALUE: 'invalid_value',
 });
 
+/**
+ * Closed set of error codes that may be logged. Native codes are the ones
+ * PakScanner rejects with (ADR-0001 amendment A1, §8.4). A new native code
+ * must be added here (reviewed change); until then it logs as E_UNKNOWN.
+ */
+const ERROR_CODES = Object.freeze([
+  'E_INVALID_ARGUMENT',
+  'E_INVALID_ID',
+  'E_NO_EVENT_KEY',
+  'E_KEYSTORE',
+  'E_CAMERA_PERMISSION',
+  'E_CAMERA_UNAVAILABLE',
+  'E_SESSION_NOT_FOUND',
+  'E_SESSION_BUSY',
+  'E_CAPTURE_FAILED',
+  'E_OCR_FAILED',
+  'E_INTERNAL',
+  'E_UNKNOWN',
+]);
+const ERROR_CODE_SET = new Set(ERROR_CODES);
+
 const MAX_DURATION_MS = 600000;
 const MAX_COUNT = 1000000;
 const MAX_SMALL_INT = 999999;
-const ERROR_CODE_PATTERN = /^E_[A-Z][A-Z0-9_]{0,39}$/;
 
 const digitCount = s => (s.match(/[0-9]/g) || []).length;
 const isIntIn = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
-const isDuration = v =>
-  typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= MAX_DURATION_MS;
+/** Non-negative integer milliseconds only: no fractions, no NaN/Infinity. */
+const isDuration = v => isIntIn(v, 0, MAX_DURATION_MS);
+const isErrorCode = v => typeof v === 'string' && ERROR_CODE_SET.has(v);
 
 function makeFieldValidators(reasonCodes) {
   const reasons = new Set(reasonCodes);
   return Object.freeze({
     reasonCode: v => typeof v === 'string' && reasons.has(v),
-    errorCode: v =>
-      typeof v === 'string' && ERROR_CODE_PATTERN.test(v) && digitCount(v) <= 2,
+    errorCode: isErrorCode,
     ticketNumber: v =>
       isIntIn(v, 0, MAX_SMALL_INT) ||
       (typeof v === 'string' &&
@@ -125,6 +147,9 @@ const FIELD_ORDER = Object.freeze([
 
 class LogSchemaError extends Error {
   constructor(violation, fieldName) {
+    // Message holds only closed-set values: a violation code and, when set,
+    // an allow-listed field name (never a value, never an unknown key).
+    // eslint-disable-next-line no-restricted-syntax
     super(
       fieldName
         ? `PD-020 log schema violation: ${violation} (${fieldName})`
@@ -255,17 +280,33 @@ function createLogger(options) {
 }
 
 /**
- * For `catch` blocks: returns `err.code` when it is a valid native error code
- * ('E_...', <= 2 digits), else 'E_UNKNOWN'. Never reads `err.message`, which
- * may contain a value. Use: logger.error('scanner_error', { errorCode: toErrorCode(e) }).
+ * For `catch` blocks and global handlers: returns `err.code` when it is a
+ * registered ERROR_CODES entry, else 'E_UNKNOWN'. Never reads `err.message`
+ * or `err.stack`, which may contain a value. Never throws (a throwing `code`
+ * getter or proxy gives 'E_UNKNOWN').
+ * Use: logger.error('scanner_error', { errorCode: toErrorCode(e) }).
  */
 function toErrorCode(err) {
-  const code = err && typeof err === 'object' ? err.code : undefined;
-  return typeof code === 'string' &&
-    ERROR_CODE_PATTERN.test(code) &&
-    digitCount(code) <= 2
-    ? code
-    : 'E_UNKNOWN';
+  let code;
+  try {
+    code = err && typeof err === 'object' ? err.code : undefined;
+  } catch (e) {
+    return 'E_UNKNOWN';
+  }
+  return isErrorCode(code) ? code : 'E_UNKNOWN';
+}
+
+/**
+ * Rounds a measured duration (e.g. performance.now() deltas) to the integer
+ * ms the logger accepts, capped at the logger maximum. Returns undefined for
+ * negative or non-finite input, so the caller notices instead of logging a
+ * made-up value (strict mode rejects undefined).
+ */
+function toDurationMs(ms) {
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) {
+    return undefined;
+  }
+  return Math.min(Math.round(ms), MAX_DURATION_MS);
 }
 
 /** One line, fixed key order: `level=info event=x seq=1 reasonCode=y`. */
@@ -289,8 +330,10 @@ module.exports = {
   LOG_FIELDS: FIELD_ORDER,
   LOG_VIOLATIONS: VIOLATIONS,
   DOMAIN_REASON_CODES,
+  ERROR_CODES,
   LogSchemaError,
   createLogger,
   formatLogRecord,
   toErrorCode,
+  toDurationMs,
 };

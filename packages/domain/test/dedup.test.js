@@ -206,15 +206,13 @@ describe('createDuplicateChecker (PD-019)', () => {
       },
     );
 
-    it.each([['E_INVALID_ID'], ['E_NOT_CANONICAL']])(
+    it.each([['E_INVALID_ID']])(
       'native rejection %s -> invalid_id, index untouched',
       async code => {
         const index = spyIndex();
         const checker = createDuplicateChecker({
           hmacProvider: async () => {
-            const err = new Error(code);
-            err.code = code;
-            throw err;
+            throw Object.assign(new Error('native rejection'), { code });
           },
           index,
         });
@@ -225,6 +223,21 @@ describe('createDuplicateChecker (PD-019)', () => {
         expect(index.calls).toEqual([]);
       },
     );
+
+    it('retired E_NOT_CANONICAL (ADR-0001 A1) is no longer invalid_id', async () => {
+      const checker = createDuplicateChecker({
+        hmacProvider: async () => {
+          throw Object.assign(new Error('E_NOT_CANONICAL'), {
+            code: 'E_NOT_CANONICAL',
+          });
+        },
+        index: spyIndex(),
+      });
+      expect(await checker.lookupById('event-1', '999991234567')).toEqual({
+        status: 'error',
+        reasonCode: 'hmac_failed',
+      });
+    });
 
     it('the fake provider rejects 12 digits and letters like native', async () => {
       const { index, checker } = setup();

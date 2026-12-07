@@ -1,8 +1,11 @@
 /**
  * PD-002 AC2: the domain package is platform-free. Any import of React,
  * React Native, Node I/O / network modules or storage APIs fails lint.
- * Network globals are already banned by the root config.
+ * Network globals are listed again here (and console, PD-020) because this
+ * no-restricted-globals list replaces the root one.
  */
+const { consoleGlobals } = require('../../scripts/eslint-restrictions');
+
 const FORBIDDEN_MODULES = [
   'react',
   'react-native',
@@ -67,6 +70,8 @@ module.exports = {
         'indexedDB',
         'process',
       ].map(name => ({ name, message })),
+      // PD-020: re-added because this list replaces the root one.
+      ...consoleGlobals,
     ],
   },
   overrides: [

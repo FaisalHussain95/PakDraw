@@ -17,8 +17,10 @@
  * hmacProvider(eventId, idInput) -> Promise<ref>
  *    App: native PakScanner normalizes `idInput` (any digit script, dash
  *    variant) and returns base64url HMAC-SHA256(K_event, "PDv1|" + canonical).
- *    It rejects with `code` 'E_INVALID_ID' (or 'E_NOT_CANONICAL') when the
- *    input cannot be normalized; any other rejection is 'hmac_failed'.
+ *    It rejects with `code` 'E_INVALID_ID' when the input cannot be
+ *    normalized (ADR-0001 A1; E_NOT_CANONICAL is retired); any other
+ *    rejection is 'hmac_failed'. The native method resolves
+ *    `{ ref, canonicalId }`; the app adapter passes only `ref` here.
  *    CI: deterministic fake (test/helpers/fakeHmacProvider.js).
  *
  * The index never sees the ID: every key is checked against the ref format
@@ -42,10 +44,7 @@ const HMAC_MESSAGE_PREFIX = 'PDv1|';
 /** Same cap as the Kotlin normalizer (test-vectors/canonical-id.json). */
 const MAX_ID_INPUT_LENGTH = 64;
 /** Native rejection codes meaning "this input is not a valid ID". */
-const INVALID_ID_ERROR_CODES = Object.freeze([
-  'E_INVALID_ID',
-  'E_NOT_CANONICAL',
-]);
+const INVALID_ID_ERROR_CODES = Object.freeze(['E_INVALID_ID']);
 
 const DEDUP_STATUS = Object.freeze({
   NEW: 'new',
