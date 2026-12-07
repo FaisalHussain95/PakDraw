@@ -16,12 +16,14 @@
     "test:scripts": "node --test \"scripts/__tests__/*.test.js\"",
     "check:field-manifest": "node scripts/check-field-manifest.js",
     "check:field-deps": "node scripts/check-field-deps.js",
+    "check:no-signing-files": "node scripts/check-no-signing-files.js",
     "android:debug": "npm run android -w @pakdraw/mobile",
     "android:field": "cd mobile/android && ./gradlew :app:assembleField",
-    "android:unit": "cd mobile/android && ./gradlew -p scanner-core test && ./gradlew :app:testDebugUnitTest",
+    "android:field:ci-test": "cd mobile/android && ./gradlew :app:assembleField -PpakdrawCiUnsignedField=true",
+    "android:unit": "cd mobile/android && ./gradlew -p scanner-core test && ./gradlew -p buildSrc test && ./gradlew :app:testDebugUnitTest",
     "android:field-deps": "cd mobile/android && ./gradlew -q :app:dependencies --configuration fieldRuntimeClasspath > ../../build-deps.txt && cd ../.. && node scripts/check-field-deps.js build-deps.txt",
-    "ci:js": "npm run lint && npm run format:check && npm test",
-    "ci:android": "npm run android:unit && npm run android:field && npm run check:field-manifest && npm run android:field-deps"
+    "ci:js": "npm run lint && npm run format:check && npm test && npm run check:no-signing-files",
+    "ci:android": "npm run android:unit && npm run android:field:ci-test && npm run check:field-manifest && npm run android:field-deps"
   },
   "devDependencies": {
     "@babel/eslint-parser": "^7.25.1",

@@ -1,3 +1,6 @@
+// PD-008 field signing guard (mobile/android/buildSrc, pure JDK, unit-tested).
+import pk.pakdraw.buildlogic.FieldSigning
+
 apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
@@ -26,6 +29,35 @@ def enableProguardInFieldBuilds = false
 
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+/**
+ * Field signing (PD-008, security review H1, ADR-0003 "Signing").
+ * - Real key: <repo>/signing/keystore.properties (gitignored, owner-held, see
+ *   signing/README.md). :app:checkFieldSigning runs before preFieldBuild and fails
+ *   on: missing file, public debug keystore/cert/password/alias, or a certificate
+ *   that differs from the PD-080 pin (gradle.properties pakdrawFieldCertSha256).
+ * - CI test build: -PpakdrawCiUnsignedField=true. The field APK is UNSIGNED, its
+ *   file name and versionName carry UNSIGNED-TEST-DO-NOT-INSTALL, and it must
+ *   never be installed on a field device. CI publishes no artifact.
+ * - The field build type never references signingConfigs.debug.
+ * Configuration never fails here, so debug builds and `:app:dependencies` work
+ * without signing/; only field packaging (assemble/bundle/install) does.
+ */
+def ciUnsignedField = (findProperty(FieldSigning.CI_UNSIGNED_FIELD_PROPERTY) ?: "false").toString().toBoolean()
+def fieldSigningProps = new File(rootProject.file("../.."), FieldSigning.PROPERTIES_PATH)
+def fieldSigning = ciUnsignedField ? null : FieldSigning.load(fieldSigningProps)
+def useFieldKey = fieldSigning != null && fieldSigning.isComplete()
+def pinnedFieldCertSha256 = (findProperty(FieldSigning.PINNED_CERT_PROPERTY) ?: "").toString().trim()
+// The developer's AGP-generated debug key: refused by path and by certificate.
+// (The public RN template certificate is refused by its pinned SHA-256.)
+def knownDebugKeystores = [
+    new File(System.getProperty("user.home"), ".android/debug.keystore"),
+]
+
+if (ciUnsignedField) {
+    // APK: pakdraw-UNSIGNED-TEST-DO-NOT-INSTALL-field-unsigned.apk
+    base { archivesName = "pakdraw-${FieldSigning.NON_DISTRIBUTABLE_MARKER}".toString() }
+}
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -40,11 +72,15 @@ android {
         versionName "0.0.1"
     }
     signingConfigs {
-        debug {
-            storeFile file('debug.keystore')
-            storePassword 'android'
-            keyAlias 'androiddebugkey'
-            keyPassword 'android'
+        // `debug` is AGP's default: each developer's ~/.android/debug.keystore,
+        // generated on first build. No keystore is tracked in the repo (PD-008).
+        if (useFieldKey) {
+            field {
+                storeFile fieldSigning.storeFile
+                storePassword fieldSigning.storePassword
+                keyAlias fieldSigning.keyAlias
+                keyPassword fieldSigning.keyPassword
+            }
         }
     }
     /**
@@ -69,8 +105,13 @@ android {
             // Libraries only publish debug/release: consume their release variant.
             matchingFallbacks = ['release']
             manifestPlaceholders = [usesCleartextTraffic: "false"]
-            // Test-signed so CI needs no secrets (PD-005 AC4). Real signing: PD-081.
-            signingConfig signingConfigs.debug
+            // PD-008: the owner's field key only, never signingConfigs.debug. Null
+            // (unsigned APK) in CI test mode or when signing/ is absent; in the latter
+            // case checkFieldSigning fails the build before packaging.
+            signingConfig = useFieldKey ? signingConfigs.field : null
+            if (ciUnsignedField) {
+                versionNameSuffix "-${FieldSigning.NON_DISTRIBUTABLE_MARKER}"
+            }
             minifyEnabled enableProguardInFieldBuilds
             shrinkResources false
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
@@ -79,6 +120,37 @@ android {
     testOptions {
         unitTests.returnDefaultValues = false
     }
+}
+
+def checkFieldSigning = tasks.register("checkFieldSigning") {
+    group = "verification"
+    description = "PD-008: refuses a field build without the owner's key or with a public debug key."
+    // Plain values only: no Project reference at execution time.
+    def ci = ciUnsignedField
+    def propsFile = fieldSigningProps
+    def debugStores = knownDebugKeystores
+    def pin = pinnedFieldCertSha256
+    def ciProperty = FieldSigning.CI_UNSIGNED_FIELD_PROPERTY
+    def marker = FieldSigning.NON_DISTRIBUTABLE_MARKER
+    doLast {
+        if (ci) {
+            logger.warn("""
+================================================================================
+PD-008 CI TEST BUILD (-P${ciProperty}=true): the field APK is UNSIGNED and marked
+${marker}. It MUST NOT be installed on a field device and
+MUST NOT be distributed.
+================================================================================""")
+            return
+        }
+        def sha = FieldSigning.verify(propsFile, debugStores, pin)
+        logger.lifecycle("PD-008: field signing certificate SHA-256 ${sha}" +
+            (pin ? " (matches the PD-080 pin)" : " (not pinned yet: PD-080 pins it in gradle.properties)"))
+    }
+}
+
+// Name-based lazy filter (Gradle 8.6+): does not realize every task.
+tasks.named { it == "preFieldBuild" }.configureEach {
+    dependsOn(checkFieldSigning)
 }
 
 androidComponents {
