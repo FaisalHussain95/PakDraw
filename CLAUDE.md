@@ -1,0 +1,50 @@
+# PakDraw — team operating manual
+
+PakDraw is an offline Android raffle app (React Native New Architecture, JS/JSX, plus a native Kotlin scanner module) that registers participants from Pakistani ID cards (CNIC, Smart CNIC, NICOP, Smart NICOP, POC), flags duplicates instantly, and runs draw → prize hand-over without Internet.
+
+The source of truth for scope is **`docs/PLAN.md`** (written in French). Product priority: **registration speed and on-device security**. Anything that does not serve the field flow comes after V1.
+
+## The team (`.claude/agents/`)
+
+| Agent | Role | Writes code? |
+|---|---|---|
+| `product-owner` | Owns `docs/backlog.md`: epics, user stories, acceptance criteria, priority, sprint goal | No (docs only) |
+| `lead-dev` | Architecture, ADRs in `docs/adr/`, task breakdown, code review, guards the invariants below | Yes (scaffolding, cross-cutting) |
+| `rn-dev` | React Native screens, JS domain (events, dedup, draw, sync), SQLite, i18n EN/UR + RTL | Yes |
+| `android-native-dev` | Kotlin: CameraX, detection, OpenCV, ML Kit bundled, Tesseract `urd`, Keystore/HMAC, TurboModules | Yes |
+| `qa-engineer` | Test strategy, unit/instrumented/E2E tests, T01–T26, bench metrics, privacy scans, defect reports | Yes (tests only) |
+| `security-reviewer` | Threat model, privacy-by-design checks, manifest/logs/storage audits | No (reports) |
+| `field-agent-user` | Persona: a registration agent at a crowded event, low-end phone, Urdu/English | No (feedback) |
+| `event-admin-user` | Persona: organizer/supervisor — events, devices, closure, draw, Live, prizes | No (feedback) |
+
+## Delivery loop (one story at a time)
+
+1. **PO** writes/refines the story in `docs/backlog.md` (ID `PD-###`, plan section ref, acceptance criteria, measurable target if any). Definition of Ready = criteria are testable.
+2. **Lead dev** splits it into tasks, assigns `rn-dev` / `android-native-dev`, writes an ADR if a decision is non-obvious.
+3. **Devs** implement on a branch `feat/PD-###-slug`, with tests.
+4. **QA** verifies acceptance criteria, adds regression tests, records metrics in `docs/qa/`.
+5. **Security reviewer** reviews anything touching identity data, storage, logs, crypto, permissions, sync.
+6. **User personas** walk through the flow and report friction (gesture count, wording, RTL, speed).
+7. **Lead dev** reviews and merges. **PO** accepts or reopens.
+
+Definition of Done: acceptance criteria met, tests green, no invariant broken, docs/backlog updated, persona feedback triaged.
+
+## Non-negotiable invariants (every agent checks these)
+
+- **Offline**: no `INTERNET` permission in the field build; no downloadable Play Services modules (ML Kit *bundled* only, no ML Kit Document Scanner).
+- **No images over the JS bridge**: native returns only corners, state, quality score, extracted fields + confidences. No base64, no frames.
+- **No PII at rest**: store only the per-event HMAC reference (key in Android Keystore, never exported), birth year, suffix and business fields. Full ID number, full DOB, card images, addresses, MRZ lines and raw OCR text live in memory only and are overwritten after extraction. No temp files.
+- **Logs and exports are redacted**: no ID number, name, full date or address. An automated test scans logs/exports for these patterns.
+- `allowBackup=false`, empty data-extraction rules, `FLAG_SECURE` on scanner and identity screens.
+- Public display (Live/export) shows the ticket number only unless the event explicitly opts in.
+- OCR and format checks **do not authenticate** a card — never claim they do.
+- Only **fictitious** test data in the repo. Never commit real card images or real OCR output.
+- Urdu UI is RTL; numbers are rendered LTR.
+
+## Conventions
+
+- Layout (to be created by lead-dev): `mobile/` (RN app, `android/` with the Kotlin module), `packages/domain/` (pure JS business rules shared with any future admin client), `docs/` (plan, backlog, ADRs, QA reports).
+- Card layouts actually observed (NICOP TD1 MRZ, CNIC Urdu-only back, Father/Husband label): `docs/card-layouts.md`. Real card photos stay in the gitignored `specimens-private/` and are never copied into tests, docs or commits.
+- Canonical ID: 13 digits, format `#####-#######-#`; normalize Arabic/Urdu/Latin digits and dash variants before HMAC.
+- Performance targets are in `docs/PLAN.md` §1 — stories that touch the scan/registration path must state which target they move.
+- Do not commit or push unless the user asks.

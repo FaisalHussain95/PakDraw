@@ -1,0 +1,8 @@
+# Real identity documents — never commit
+specimens-private/
+*.real.jpg
+*.real.png
+# Build output
+node_modules/
+mobile/android/app/build/
+mobile/android/.gradle/
