@@ -17,6 +17,7 @@
     "check:field-manifest": "node scripts/check-field-manifest.js",
     "check:field-deps": "node scripts/check-field-deps.js",
     "check:fictitious-data": "node scripts/check-fictitious-data.js",
+    "fixtures:generate": "node scripts/generate-synthetic-fixtures.js",
     "android:debug": "npm run android -w @pakdraw/mobile",
     "android:field": "cd mobile/android && ./gradlew :app:assembleField",
     "android:unit": "cd mobile/android && ./gradlew -p scanner-core test && ./gradlew :app:testDebugUnitTest",

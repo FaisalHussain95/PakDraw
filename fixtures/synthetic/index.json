@@ -1,0 +1,25 @@
+{
+  "fictitious": true,
+  "schemaVersion": 1,
+  "generatorVersion": 1,
+  "seed": 20261207,
+  "referenceDate": "2026-12-07",
+  "card": {
+    "width": 1000,
+    "height": 631
+  },
+  "counts": {
+    "fronts": 50,
+    "frontsClean": 36,
+    "frontsCorrupted": 14,
+    "backs": 26,
+    "mrz": 57,
+    "mrzValid": 18
+  },
+  "files": [
+    "names.json",
+    "fronts.json",
+    "backs.json",
+    "mrz.json"
+  ]
+}
