@@ -27,6 +27,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Fictitious-data guard (PD-006 REPO-NO-IMAGE, REPO-FICTITIOUS-ID, ...)
+        run: npm run check:fictitious-data
       - name: ESLint (incl. no-network + pure-domain rules)
         run: npm run lint
       - name: Prettier
