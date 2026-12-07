@@ -52,7 +52,7 @@ class FrontParserTest {
   @Test
   fun ac1_everyFixtureMatchesExpectedFields_perFieldAccuracy() {
     assertEquals(50, fronts.size)
-    val names = listOf("identityNumber", "name", "nameUrdu", "relationName", "gender",
+    val names = listOf("identityNumber", "name", "nameUrdu", "relationType", "relationName", "gender",
         "countryOfStay", "dateOfBirth", "dateOfIssue", "dateOfExpiry")
     val ok = mutableMapOf<String, IntArray>() // [cleanOk, cleanTotal, corruptOk, corruptTotal]
     val failures = mutableListOf<String>()
@@ -93,7 +93,7 @@ class FrontParserTest {
     }
   }
 
-  /** PD-017 input: relation label as printed; NONE/BOTH map to `unknown` (never father). */
+  /** Relation label as printed; NONE/BOTH map to `unknown` (never father). See also FrontRelationTest. */
   @Test
   fun relationLabelMatchesFixtureRelationType() {
     for (fx in fronts) {
@@ -103,6 +103,7 @@ class FrontParserTest {
             RelationLabel.FATHER -> "father"
             RelationLabel.HUSBAND -> "husband"
             RelationLabel.BOTH,
+            RelationLabel.CONFLICT,
             RelationLabel.NONE -> "unknown"
           }
       assertEquals(expected, got, fx.id)
@@ -379,7 +380,10 @@ class FrontParserTest {
   fun noLabelsAtAllGivesMissingFieldsAndNoCrash() {
     val p = parser.parse(listOf(OcrBlock("Junaid Shah", Box(10f, 10f, 200f, 40f))))
     val f = p.toFrontFields(IdConsensus().toField())
-    assertTrue(f.byWireName().values.all { it.status == FieldStatus.MISSING })
+    // relationType is `unknown`/`uncertain` without a relation label (PD-017 AC2), never missing.
+    assertTrue(f.byWireName().filterKeys { it != "relationType" }.values.all { it.status == FieldStatus.MISSING })
+    assertEquals("unknown", f.relationType.value)
+    assertEquals(FieldStatus.UNCERTAIN, f.relationType.status)
     assertEquals(0, p.labelsFound)
     val empty = parser.parse(emptyList())
     assertEquals(IdCandidateFinder.Result.None, empty.idRead)

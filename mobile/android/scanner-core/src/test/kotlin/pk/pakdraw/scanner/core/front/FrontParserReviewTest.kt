@@ -196,15 +196,19 @@ class FrontParserReviewTest {
     assertTrue(ms < 500.0, "flood took $ms ms")
   }
 
-  // --- 5. relationType present, never defaulted to father ----------------------------------------
+  // --- 5. relationType present, never defaulted to father (wired by PD-017) ----------------------
 
   @Test
-  fun item5_relationTypeIsUnknownAndMissingUntilPd017() {
+  fun item5_relationTypeFollowsTheLabelAndIsNeverDefaultedToFather() {
     for (fx in fronts) {
       val f = withConsensus(fx.blocks)
-      assertEquals("unknown", f.relationType.value, fx.id)
-      assertEquals(FieldStatus.MISSING, f.relationType.status, fx.id)
-      assertEquals(0.0, f.relationType.confidence)
+      val expected = fx.expectedFields.getValue("relationType")
+      assertEquals(expected.value, f.relationType.value, fx.id)
+      assertEquals(expected.status, f.relationType.status.wire, fx.id)
+      if (expected.value == "unknown") {
+        assertEquals(FieldStatus.UNCERTAIN, f.relationType.status, fx.id) // AC2: not `missing`
+        assertEquals(0.0, f.relationType.confidence)
+      }
       assertFalse(f.relationType.corrected)
       assertEquals(fx.expectedOverall, f.overall.wire, fx.id) // not an essential field
       val keys = f.byWireName().keys.toList()
@@ -212,7 +216,11 @@ class FrontParserReviewTest {
           listOf("identityNumber", "name", "nameUrdu", "relationType", "relationName", "gender",
               "countryOfStay", "dateOfBirth", "dateOfIssue", "dateOfExpiry"),
           keys)
-      assertTrue(f.byWireName().values.none { it.value == "father" || it.value == "husband" }, fx.id)
+      // Only relationType ever carries `father` / `husband`.
+      assertTrue(
+          f.byWireName().filterKeys { it != "relationType" }.values
+              .none { it.value == "father" || it.value == "husband" },
+          fx.id)
     }
   }
 
