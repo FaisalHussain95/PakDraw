@@ -133,7 +133,7 @@ test('no false positive on 10,000 base64url HMAC references (ADR-0001 §4.4)', (
 
 test('hex digests are noted as a risk: 13-digit runs inside hex DO hit', () => {
   // Documents why ADR-0001 chose base64url: hex refs would trip PII-ID.
-  assert.deepEqual(rulesOf('ref=ab1234567890123cd'), ['PII-ID']);
+  assert.deepEqual(rulesOf('ref=ab9999912345678cd'), ['PII-ID']);
 });
 
 test('every PD-010 fixture value is caught when it lands in a log', () => {
