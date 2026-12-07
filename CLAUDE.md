@@ -12,7 +12,7 @@ The source of truth for scope is **`docs/PLAN.md`** (written in French). Product
 | `lead-dev` | Architecture, ADRs in `docs/adr/`, task breakdown, code review, guards the invariants below | Yes (scaffolding, cross-cutting) |
 | `rn-dev` | React Native screens, JS domain (events, dedup, draw, sync), SQLite, i18n EN/UR + RTL | Yes |
 | `android-native-dev` | Kotlin: CameraX, detection, OpenCV, ML Kit bundled, Tesseract `urd`, Keystore/HMAC, TurboModules | Yes |
-| `qa-engineer` | Test strategy, unit/instrumented/E2E tests, T01–T26, bench metrics, privacy scans, defect reports | Yes (tests only) |
+| `qa-engineer` | Test strategy, unit/instrumented/E2E tests, backlog acceptance criteria, bench metrics, privacy scans, defect reports | Yes (tests only) |
 | `security-reviewer` | Threat model, privacy-by-design checks, manifest/logs/storage audits | No (reports) |
 | `field-agent-user` | Persona: a registration agent at a crowded event, low-end phone, Urdu/English | No (feedback) |
 | `event-admin-user` | Persona: organizer/supervisor — events, devices, closure, draw, Live, prizes | No (feedback) |

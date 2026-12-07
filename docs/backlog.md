@@ -6,7 +6,7 @@ Product rule: **registration speed and on-device security first.** Ordering afte
 Conventions
 - Status: Draft / Ready / In progress / In QA / Done / Reopened.
 - **[PILOT]** marks a criterion that needs a physical Android phone, airplane mode or real-world timings. CI alone cannot mark it met. A story with a [PILOT] criterion can reach "Done (CI)". It reaches "Done" only after a pilot verification record exists in `docs/qa/`.
-- All examples are **invented**. Fictitious ID numbers use the prefix `99999-` (see OQ-11). No real names, numbers, dates or card images, ever.
+- All examples are **invented**. Fictitious ID numbers use the prefix `99999-` (D-7). No real names, numbers, dates or card images, ever.
 - Targets T-x refer to PLAN §1: T-detect (< 30 ms/frame, 8–10 fps), T-capture (~1 s, ≤ 2 s), T-fields (< 1.5 s mid / < 3 s entry), T-dup (< 200 ms local), T-reg (median ≤ 15 s), T-rate (≥ 180/h), T-fix (< 5 % ID corrections), T-mem (stable over 2 min).
 
 ---
@@ -58,10 +58,11 @@ Owner of PD-011…PD-019 is provisional. If ADR-001 (PD-007) puts parsing in Kot
 | PD-037 | Keyboard-free confirmation screen | V0.3 |
 | PD-038 | Manual entry fallback with `#####-#######-#` mask | V0.3 |
 | PD-039 | i18n EN/UR foundation, RTL with LTR numbers | V0.3 |
+| PD-074 | Exchange batch format + import validator (pure, pseudonymized only) | V0.4 (pulled forward, D-5) |
 
 ## Later (Draft, one-liners)
 
-V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070…PD-073 · V1: PD-080, PD-081 (see epics).
+V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, PD-071, PD-075, PD-076, PD-072, PD-073, then PD-077 (LAN, blocked) · V1: PD-080, PD-081 (see epics).
 
 ---
 
@@ -118,7 +119,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070…
 - AC
   1. Given `.gitignore`, then `specimens-private/` is ignored.
   2. Given a commit that adds an image (`jpg/jpeg/png/webp/heic/pdf`) outside an allow-listed `fixtures/synthetic/` path, when CI runs, then it fails.
-  3. Given any fixture with a 13-digit ID, when CI scans fixtures, then every ID uses the fictitious prefix agreed in OQ-11 (default `99999-`), else the build fails.
+  3. Given any fixture with a 13-digit ID, when CI scans fixtures, then every ID uses the fictitious prefix `99999-` (D-7), else the build fails.
   4. Given the guard, when a seeded violating file is tested, then the guard reports it (the guard's own test).
 
 ### PD-007 — ADR-001: parsing/HMAC location and bridge payload contract
@@ -127,7 +128,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070…
 - AC
   1. Given `docs/adr/ADR-001-*.md`, then it decides where these run: ID normalization, ID candidate search, MRZ parse, front parse, majority, HMAC computation (Keystore key) and duplicate lookup. It gives reasons in terms of T-dup, T-fields and testability in CI.
   2. It defines the native-to-JS payload schema (corners, state, quality, fields + confidences) and states whether raw OCR text or MRZ lines may cross the bridge. If they may, it says how they are kept memory-only and cleared.
-  3. It answers OQ-2 (INTERNET permission vs LAN sync/Live) or records it as blocking V0.4.
+  3. It states that V0.4 multi-device exchange is by encrypted file via the Android share sheet and file picker (D-5), which needs no `INTERNET` permission. LAN sync and LAN-served Live stay out of scope until OQ-2 is decided.
 
 ---
 
@@ -220,8 +221,8 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070…
 - Ref: PLAN §5.A.4, §4.C.5. Status: **Ready**. Owner: rn-dev (provisional). Deps: PD-013.
 - AC
   1. Given an event with `majorityAge = N` and reference date R, when DOB is exactly N years before R, then the result is `eligible`. One day later, it is `underage`.
-  2. Given a DOB of 29 Feb, then the non-leap-year rule follows the event configuration `leapDayRule` (`feb28|mar1`). There is no hard-coded default until OQ-3 is answered, and the function refuses to run without it.
-  3. Given no `majorityAge` in the event configuration, then the check fails closed with `config_missing` (no guessed default; OQ-3).
+  2. Given a DOB of 29 Feb, then the non-leap-year rule follows the event configuration `leapDayRule` (`feb28|mar1`). Event creation defaults it to `mar1` (proposed, D-6). Example (fictitious): `majorityAge = 18`, DOB 29.02.2008, R = 28.02.2026 gives `underage` and R = 01.03.2026 gives `eligible`.
+  3. Given the event configuration, then `majorityAge` defaults to **16** at event creation (provisional, D-6) and is editable per event. `referenceDateRule` (`event_day|registration_day`) defaults to `event_day` (proposed, D-6). The pure function receives all three values explicitly and fails closed with `config_missing` if any is absent. It never applies a default itself.
   4. The result is `{ status, reasonCode }` plus `birthYear` only. The full DOB is not part of the returned or persisted object.
   5. A refusal produces a redacted log entry (reason code, ticket/attempt id) per PD-020.
 
@@ -265,35 +266,51 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070…
 
 ### Later — V0.3 (Draft)
 - **PD-060** Queue mode (warm camera, big ticket number) + expired-card and per-person-cap rules with reason codes. Needs OQ-4 and OQ-13. §5.A.3–4.
-- **PD-061** Per-event Keystore keys (StrongBox if available), encrypted DB, HMAC key never exported. §5.B.1.
+- **PD-061** Per-event Keystore keys (StrongBox if available), encrypted DB, HMAC key never exported (except possibly to paired devices of the same event, see OQ-16). §5.B.1.
 - **PD-062** `FLAG_SECURE` on scanner/identity screens, no recents preview, memory-only buffers zeroed, no temp files, verified on a distributed build after a force-stop. [PILOT]. §5.B.2–3.
 - **PD-063** Agent PIN, inactivity auto-lock, screen wiped on background. Plus the V0.3 gate: 200 fictitious registrations (median/p95, corrections, dup with/without dashes, no plaintext in DB/logs/storage/backup). T-reg, T-rate [PILOT]. §5.B.5, §5.C.
 
 ---
 
-## Epic V0.4 — Multi-device, draw, Live (Later, Draft; blocked by OQ-2)
+## Epic V0.4 — Multi-device, draw, Live (Later, Draft)
+Multi-device exchange is by encrypted file shared through any channel (D-5). Files transit third-party apps and servers, so every file is treated as hostile on import and as public in transit. Only PD-077 is blocked by OQ-2.
+
 - **PD-070** Local auth for admin/agent/supervisor. One authoritative device per event. Admin registers as A01. Reasoned corrections/invalidations. §6.1.
-- **PD-071** QR pairing (ephemeral key + fingerprint), up to 10 devices, revoke. Signed sequenced operations with continuous LAN sync, resume from last ack, encrypted-file fallback on the same import path. §6.2–3.
-- **PD-072** Validated merge (event, issuer, signature, integrity, sequence), replay has no effect, closure report, and supervisor-only closure exception. Gate: 2,000 registrations from 10 devices [PILOT]. §6.4, §6.7.
-- **PD-073** Draw from a locked snapshot whose hash is shown before the draw. `SecureRandom`, per-person cap, prize stock, result saved before display. Read-only Live showing the ticket number only by default. §6.5–6.
+- **PD-071** QR pairing (ephemeral key + fingerprint) shown on the admin device, up to 10 devices, revoke. Pairing establishes the event exchange keys (encryption + per-device signing) over the authenticated channel. HMAC key distribution: see OQ-16. §6.2.
+- **PD-074** Exchange batch format + import validator (pure, CI-testable with fake keys). As an **admin**, I want a batch format that carries only pseudonymized data and that my device validates before writing anything, so that files passing through WhatsApp or email expose nobody and cannot corrupt the event. §6.3–6.4, §7 (Données minimales). Deps: PD-007, PD-019. Draft criteria:
+  1. Given a batch, then its payload holds only: event id, issuer device code, sequence range, operation ids, HMAC references, birth year, ticket numbers, reason codes and business fields. No full or partial ID (suffix excluded until OQ-7), no name (excluded even if the event opted into public names, until OQ-17), no full date, no MRZ/OCR text, no image.
+  2. Given a batch, then it is encrypted and authenticated end-to-end (AEAD with the event key) and signed by the issuer device key from PD-071. The header readable without the key reveals nothing beyond a format version and an opaque id.
+  3. Given an import, when event, issuer, signature, integrity or sequence fails, or the issuer is revoked, or the event is closed (late), then the batch is rejected as a whole with a reason code and nothing is written.
+  4. Given the same batch imported twice, or an older batch after a newer one, then the second import has no effect and is reported as `replay`.
+  5. Given a sequence gap, then the valid part is accepted only if the format allows it (lead-dev decides in ADR) and the gap is reported as `missing_sequence`.
+  6. Given the PD-020 scanner run on generated batch plaintext and ciphertext, then it reports zero hits.
+- **PD-075** Export via Android share sheet. As an **agent**, I want to send my new registrations to the admin device in one gesture through any app I have, so that duplicates across devices are caught without Internet in our app. `ACTION_SEND` through a `FileProvider` URI, no `INTERNET` permission. The file name is opaque (format prefix + random id, no event name, person data or date of birth). Exports cover everything since the last acknowledged sequence. The shared file is ciphertext only and is deleted from app storage after the share completes or after a timeout (OQ-18). The admin device can export the consolidated HMAC reference index in the same format, so agents can detect duplicates registered on other devices. §6.3. Deps: PD-071, PD-074.
+- **PD-076** Import via "open with" and file picker. As an **admin**, I want to open a received batch from WhatsApp, email, USB or Bluetooth and see what was accepted or rejected, so that I can merge without a network. The content URI is read as a stream, with no copy to disk. Validation is PD-074. The result screen shows counts and reason codes only. §6.3–6.4. Deps: PD-074.
+- **PD-072** Merge and closure. A canonical ID maps to one participant (same HMAC reference). Conflicts, missing sequences and absent final batches are reported. The closure report and the supervisor-only closure exception have a logged reason. Gate: file-based exchange instead of the §6.7 isolated router: Android to Android via share sheet, replay by file, revoked device, two divergent records, absent agent, a duplicate registered on two devices at the same time, and a merge of 2,000 registrations from 10 devices [PILOT]. §6.4, §6.7. Deps: PD-076.
+- **PD-073** Draw from a locked snapshot whose hash is shown before the draw. `SecureRandom`, per-person cap, prize stock, result saved before display. Read-only Live showing the ticket number only by default, on the admin screen or by HDMI mirroring. Serving Live to a browser over LAN is part of PD-077. §6.5–6.
+- **PD-077** Continuous LAN sync (push on validation, resume from last ack, HMAC index rebroadcast) and LAN-served Live, on the same import path as PD-076. **Blocked by OQ-2.** §6.3, §6.6.
 
 ## Epic V1 — Field validation (Later, Draft)
 - **PD-080** Data minimization audit, an independent witness recomputing the draw hash, encrypted backup restore, device loss, purge at end of retention, R8/signature check/root warning, native dependency audit. §7. Needs OQ-5.
-- **PD-081** Dress rehearsal (varied devices, indoor/outdoor light, no Internet), bilingual agent/admin manual, incident procedure, signed APKs, replay of T01–T26 + additions, legal authorization. [PILOT]. §7. Needs OQ-1, OQ-3.
+- **PD-081** Dress rehearsal (varied devices, indoor/outdoor light, no Internet), bilingual agent/admin manual, incident procedure, signed APKs, replay of this backlog's acceptance criteria (T01–T26 do not exist, D-4) + the §7 additions, legal authorization. [PILOT]. §7. Needs OQ-3 (legal confirmation).
 
 ---
 
 ## Decisions
-- **D-1 (2026-12-07)** Fresh build: the PWA, Android pilot, `SPECIFICATION.md`, `DATA_MODEL.md`, `ROADMAP.md` and `mobile/README.md` cited in PLAN §2 are absent from the repo. Sprint 0 rebuilds the foundation. Sprint 1 is domain-first because PLAN §9 steps 1–4 need a native scanner that does not exist yet. §9 order resumes in Next (PD-030 onward).
+- **D-1 (2026-12-07)** Fresh build: the PWA, Android pilot, `SPECIFICATION.md`, `DATA_MODEL.md`, `ROADMAP.md` and `mobile/README.md` cited in PLAN §2 are absent from the repo (confirmed by D-4). Sprint 0 rebuilds the foundation. Sprint 1 is domain-first because PLAN §9 steps 1–4 need a native scanner that does not exist yet. §9 order resumes in Next (PD-030 onward).
 - **D-2** Criteria marked [PILOT] are never accepted from CI evidence alone.
 - **D-3** Internal CI budgets (PD-016 AC5, PD-019 AC4) are engineering proxies, not PLAN §1 targets. The PLAN targets are measured on the pilot phones.
+- **D-4 (2026-12-07, owner, closes OQ-1)** The PWA, Android pilot and spec docs were a junior proof of concept and are not viable. Fresh build, no legacy code or docs to reuse. **PLAN §2 "Situation actuelle" is obsolete**: its "confirmed results" are not evidence for any story, and its links (`mobile/README.md`, `ROADMAP.md`) point to nothing. T01–T26 do not exist. PD-081 replays this backlog's acceptance criteria instead. The rest of PLAN stays the source of truth.
+- **D-5 (2026-12-07, owner, narrows OQ-2)** LAN sync is postponed. Devices exchange **encrypted, signed batch files** through any channel (WhatsApp, email, USB, Bluetooth, share sheet): export by `ACTION_SEND`, import by "open with"/file picker, with the §6.4 validation. Our app needs no `INTERNET` permission for this. Files are end-to-end encrypted and authenticated with event keys from QR pairing. They carry pseudonymized data only, and their file names reveal no personal data. LAN sync and LAN-served Live become PD-077 (Later, blocked by OQ-2). PO call: export/import is now the only multi-device path, so its pure format + validator (PD-074) moves into Next, where it is CI-testable and fixes early what may leave a device. Export/import UI (PD-075/076) leads the V0.4 order. The Sprint 1 goal is unchanged. Consequence: cross-device duplicates are detected at import time, or after the admin index is redistributed, not "in a few seconds" as in §6.3.
+- **D-6 (2026-12-07, owner, partial on OQ-3)** Age of majority = **16, provisional**: a per-event setting that defaults to 16, with legal confirmation still open. **Proposed** (not confirmed) defaults: the reference date is the event day, and a 29 Feb birthday reaches the age on 1 Mar in non-leap years (`leapDayRule = mar1`). Note: with N = 16 the leap-day rule almost never applies (16 is a multiple of 4). It matters if an event sets another age, e.g. 18.
+- **D-7 (2026-12-07, owner, closes OQ-11)** Fictitious test IDs use the prefix `99999-`.
 
 ## Open questions
 | # | Question | For | Blocks |
 |---|---|---|---|
-| OQ-1 | Do `SPECIFICATION.md`, `DATA_MODEL.md`, `ROADMAP.md` (T01–T26), the reference PWA, the Android pilot sources and `mobile/README.md` exist elsewhere? If yes, please add them. T01–T26 are the acceptance criteria named in PLAN §7. | Owner | PD-081, risk of re-specifying |
-| OQ-2 | Android needs the `INTERNET` permission for any socket, including isolated-LAN sync (§6.3) and serving Live (§6.6). How do we reconcile this with "no INTERNET in field build"? Options include a separate admin/sync variant, or the permission plus a provable no-route policy. | Lead-dev + security-reviewer, owner decides | V0.4, PD-007 AC3 |
-| OQ-3 | Legal framework: majority age, the reference date (event day vs registration moment), the 29 Feb rule, and participant information. | Owner / legal | PD-018 defaults, PD-081 |
+| OQ-1 | ~~Do the legacy PWA/pilot/spec docs exist elsewhere?~~ **Resolved by D-4**: not viable, fresh build. | — | — |
+| OQ-2 | *Narrowed by D-5 (file exchange needs no INTERNET).* Still open for later: Android needs the `INTERNET` permission for any socket, including isolated-LAN sync (§6.3) and serving Live to a browser (§6.6). How do we reconcile this with "no INTERNET in field build"? Options include a separate admin/sync variant, or the permission plus a provable no-route policy. | Lead-dev + security-reviewer, owner decides | PD-077 only |
+| OQ-3 | *Partly answered by D-6 (16, provisional, configurable).* Still open: legal confirmation of the majority age; confirm or change the proposed defaults (reference date = event day, `leapDayRule = mar1`); participant information. | Owner / legal | PD-081 (PD-018 not blocked: it uses the defaults) |
 | OQ-4 | Expired-card rule (refuse / warn / grace period) and the default per-person cap. | Owner | PD-060 |
 | OQ-5 | Retention period and purge procedure for references, birth years and business fields. | Owner / legal | PD-080 |
 | OQ-6 | POC identifier structure and dedup rules versus CNIC/NICOP. | Owner (NADRA source) | PD-052 |
@@ -301,8 +318,11 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070…
 | OQ-8 | Label text and layout of fully Urdu fronts, and of older Teslin CNIC/NICOP/POC. Layout notes only, no images. | Owner | PD-050 |
 | OQ-9 | Does the 13-digit ID carry a check digit or semantic digits that we may validate? Until a NADRA source is confirmed, we validate format only. | Owner (NADRA source) | PD-011 |
 | OQ-10 | Is the 13-digit ID always in the TD1 line-1 optional field on Smart NICOP (observed on one card)? Do POC MRZs differ? | Owner | PD-015 |
-| OQ-11 | Is there a reserved or non-assignable ID range for test data? Default proposal: prefix `99999-`. | Owner | PD-006, PD-010 |
+| OQ-11 | ~~Reserved test ID range?~~ **Resolved by D-7**: prefix `99999-`. | — | — |
 | OQ-12 | Which entry-level and mid-range phone models will the pilot use, and who runs pilot verification? | Owner / event-admin | All [PILOT] criteria |
 | OQ-13 | Ticket number format (per-device prefix such as `A01-0001`?) and printing requirement. | Owner | PD-019 output, PD-060 |
 | OQ-14 | Location and usage authorization of the 14 NADRA faces and of any "spécimen officiel autorisé" for emulated-camera tests. | Owner | PD-031, PD-032 |
 | OQ-15 | Which fields are "essential" (blocking when uncertain)? Proposed: ID and DOB, plus relation and name if public display opt-in is used. | Owner | PD-016 AC3, PD-037 |
+| OQ-16 | Cross-device duplicate detection needs the same per-event HMAC key on every paired device, otherwise references differ. PD-061 says "never exported". Do we transfer the HMAC key once at QR pairing (wrapped, Keystore-imported, never in a batch file), or use another scheme? | Security-reviewer + lead-dev, owner decides | PD-061, PD-071, PD-074, PD-075 |
+| OQ-17 | If an event opts into public names, may names ever travel in batch files (through third-party apps)? PO proposal: no. Names stay on the registering device, and the public display uses ticket numbers or names entered on the admin device. | Owner | PD-074 AC1, PD-073 |
+| OQ-18 | Writing the shared export file (ciphertext, no PII) to app-private storage for `FileProvider`: is that compatible with the "no temp files" invariant, given immediate deletion after sharing? | Security-reviewer, lead-dev | PD-075 |
