@@ -75,6 +75,10 @@ Note: in MRZ line 1 the ID digits directly follow the document number and its ch
 
 Fields: `identityNumber`, `name`, `nameUrdu`, `relationType` (`father`|`husband`|`unknown`), `relationName`, `gender`, `countryOfStay`, `dateOfBirth`, `dateOfIssue`, `dateOfExpiry` (bridge names, ADR-0001 §4.2). Values are canonical (`#####-#######-#`, `YYYY-MM-DD`) whatever digit script is printed. Confidence is not fixed by the fixture: tests check it is in `[0,1]`.
 
+**`identityNumber` and `overall` assume the ID consensus (PD-026).** One front parse is one *read* of the ID, never a field: a single parse fed to a fresh `IdConsensus` gives `identityNumber` `pending`/`uncertain` with no value, so `overall` is `blocked_essential_uncertain` on every fixture. The `expected.fields.identityNumber` (`proposed` + value) and `expected.overall` (`ok`) of a fixture hold only **after `IdConsensus.requiredReads` agreeing reads** (default 3), i.e. the same blocks parsed and fed 3 times, as 3 analysis frames would give. `expected.idCandidates` is the per-parse read and needs no consensus. Every other field is per parse. Kotlin: `FrontParserTest.withConsensus` (PD-016) and `singleParseNeverProposesTheId` (the single-read case).
+
+Corrupted fronts (`ocr-*` on the ID or DOB): `expected` is the **parser** outcome (PD-016 letter→digit fixes in the ID/date zones, at most 2 per value), so the true value is `proposed`. The fixture does not encode `corrected`; `FrontParserTest.letterForDigitFixesAreVisible` asserts the bridge field carries `corrected: true`. PD-011 normalization alone still rejects the printed value (see "Clean vs corrupted").
+
 #### `expected` for a back
 
 `{ idCandidates, mrzPresent, neverReturned: [serial, documentNumber?], documentNumber?, fusionWithFront? }`.
