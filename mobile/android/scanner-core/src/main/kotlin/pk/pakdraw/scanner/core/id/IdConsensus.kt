@@ -78,12 +78,21 @@ class IdConsensus(
   private val slots = Array(SOURCES) { Array(window) { CharArray(13) } }
   private val kinds = Array(SOURCES) { ByteArray(window) }
   private val heads = IntArray(SOURCES)
-  private var mrzCorrected = false
+  /** Per slot: the read was fixed at a documented position (MRZ repair, front letter→digit). */
+  private val fixed = Array(SOURCES) { BooleanArray(window) }
 
-  /** Feeds one OCR read. [IdCandidateFinder.Result.None] changes nothing. */
-  fun onRead(source: IdSource, result: IdCandidateFinder.Result): Snapshot {
+  /**
+   * Feeds one OCR read. [IdCandidateFinder.Result.None] changes nothing. [corrected] marks a read
+   * whose digits were fixed at documented positions (e.g. the PD-016 front ID zone); it still
+   * counts as one read, and a `proposed` field built from it carries `corrected = true`.
+   */
+  fun onRead(
+      source: IdSource,
+      result: IdCandidateFinder.Result,
+      corrected: Boolean = false,
+  ): Snapshot {
     when (result) {
-      is IdCandidateFinder.Result.Found -> push(source, result.id)
+      is IdCandidateFinder.Result.Found -> push(source, result.id, corrected)
       is IdCandidateFinder.Result.Ambiguous -> pushAmbiguous(source)
       IdCandidateFinder.Result.None -> {}
     }
@@ -103,10 +112,7 @@ class IdConsensus(
    */
   fun onMrz(identity: MrzIdentity): Snapshot {
     val id = identity.identityNumber.value
-    if (identity.valid && id != null) {
-      push(IdSource.MRZ, id)
-      mrzCorrected = identity.identityNumber.corrected
-    }
+    if (identity.valid && id != null) push(IdSource.MRZ, id, identity.identityNumber.corrected)
     return snapshot()
   }
 
@@ -116,9 +122,9 @@ class IdConsensus(
     for (k in 0 until window) {
       slots[s][k].fill('0')
       kinds[s][k] = EMPTY
+      fixed[s][k] = false
     }
     heads[s] = 0
-    if (source == IdSource.MRZ) mrzCorrected = false
   }
 
   /** New card or session: every slot is zeroed. */
@@ -198,9 +204,11 @@ class IdConsensus(
       IdStatus.MISSING -> Field.missing(FieldSource.FRONT)
       IdStatus.PENDING,
       IdStatus.UNCERTAIN -> Field(null, 0.0, FieldStatus.UNCERTAIN, source)
-      IdStatus.PROPOSED ->
-          Field(value(), CONFIDENCE_PROPOSED, FieldStatus.PROPOSED, source,
-              corrected = single == IdSource.MRZ && mrzCorrected)
+      IdStatus.PROPOSED -> {
+        val fixed = single != null && anyFixed(single)
+        Field(value(), if (fixed) CONFIDENCE_PROPOSED_CORRECTED else CONFIDENCE_PROPOSED,
+            FieldStatus.PROPOSED, source, corrected = fixed)
+      }
       IdStatus.CONFIRMED -> Field(value(), CONFIDENCE_CONFIRMED, FieldStatus.CONFIRMED, source)
     }
   }
@@ -227,13 +235,20 @@ class IdConsensus(
     return Snapshot(IdStatus.UNCERTAIN, best, bestMask)
   }
 
-  private fun push(source: IdSource, canonicalId: String) {
+  private fun anyFixed(source: IdSource): Boolean {
+    val s = source.ordinal
+    for (k in 0 until window) if (kinds[s][k] == ID && fixed[s][k]) return true
+    return false
+  }
+
+  private fun push(source: IdSource, canonicalId: String, corrected: Boolean = false) {
     val s = source.ordinal
     val slot = slots[s][heads[s]]
     var n = 0
     for (c in canonicalId) if (c in '0'..'9') slot[n++] = c
     check(n == 13) { "not a canonical ID" }
     kinds[s][heads[s]] = ID
+    fixed[s][heads[s]] = corrected
     heads[s] = (heads[s] + 1) % window
   }
 
@@ -241,6 +256,7 @@ class IdConsensus(
     val s = source.ordinal
     slots[s][heads[s]].fill('0')
     kinds[s][heads[s]] = AMBIGUOUS
+    fixed[s][heads[s]] = false
     heads[s] = (heads[s] + 1) % window
   }
 
@@ -271,6 +287,11 @@ class IdConsensus(
     const val DEFAULT_REQUIRED_READS = 3
 
     const val CONFIDENCE_PROPOSED = 0.9
+    /**
+     * `proposed` from a window holding a read fixed at documented positions (front letter→digit,
+     * MRZ repair): same fix penalty as the front parser (−0.15), and the field is `corrected`.
+     */
+    const val CONFIDENCE_PROPOSED_CORRECTED = 0.75
     const val CONFIDENCE_CONFIRMED = 0.99
 
     private val SOURCES = IdSource.entries.size

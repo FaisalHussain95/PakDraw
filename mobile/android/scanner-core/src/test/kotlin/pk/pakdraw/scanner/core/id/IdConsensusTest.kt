@@ -266,4 +266,21 @@ class IdConsensusTest {
       assertFalse(s.contains("1234567"), s)
     }
   }
+
+  /** PD-016: a front read fixed at documented positions keeps the proposed field `corrected`. */
+  @Test
+  fun correctedFrontReadIsVisibleUntilItLeavesTheWindow() {
+    val c = IdConsensus()
+    val id = "99999-1234567-1"
+    c.onRead(IdSource.FRONT, IdCandidateFinder.findInLines(listOf(id)), corrected = true)
+    c.onRead(IdSource.FRONT, IdCandidateFinder.findInLines(listOf(id)))
+    c.onRead(IdSource.FRONT, IdCandidateFinder.findInLines(listOf(id)))
+    assertEquals(true, c.toField().corrected)
+    c.onRead(IdSource.FRONT, IdCandidateFinder.findInLines(listOf(id))) // evicts the fixed read
+    assertEquals(false, c.toField().corrected)
+    c.onRead(IdSource.FRONT, IdCandidateFinder.findInLines(listOf(id)), corrected = true)
+    c.reset()
+    repeat(3) { c.onRead(IdSource.FRONT, IdCandidateFinder.findInLines(listOf(id))) }
+    assertEquals(false, c.toField().corrected)
+  }
 }
