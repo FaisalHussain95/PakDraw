@@ -15,49 +15,53 @@ Conventions
 
 > **The fictitious OCR text and MRZ of a CNIC or NICOP become a canonical, validated identity proposal and an instant duplicate verdict. All of it is pure, unit-tested code, and nothing leaks to logs.**
 
+**Sprint 1 progress (PO, 2026-12-07, at 91eebc6):** Done: PD-002, PD-006, PD-010, PD-011, PD-013, PD-015, PD-016, PD-018 · Done (CI, pilot ACs open): PD-001, PD-004, PD-019 (JS; native HMAC provider is PD-061) · Remaining: PD-012 and PD-014 (in QA: run on the PD-010 fixture files), PD-017 (in review), PD-020 (AC23–26 and SR-H2), PD-026 (AC7), PD-027 (AC8–10), PD-008 (AC5, AC9, AC10), PD-003 (AC4), PD-005 (one green hosted CI run), PD-007 (AC4–5), PD-021…PD-023, PD-029, PD-030, PD-032.
+
 Why this goal: PLAN §9 steps 1–4 (bench, stream ID search, auto-capture, emulated camera) need a native scanner that does not exist yet in this fresh repo (see D-1). Sprint 1 delivers the parts of the registration path that can be tested without a device and that §9 steps 2 and 5 depend on: ID recognition, MRZ/front parsing, majority, and HMAC duplicate lookup. It also delivers redacted logging, so security is in place from the first line of identity code.
 
 Pulled forward into Now (D-11): the debug-APK bench (PD-003 → PD-030 → PD-032) so the owner can measure the scanner on real cards with **only aggregates leaving the device**, and two scanner-core fixes found by the owner's local test (PD-026, PD-027, D-10). Real cards reach the bench as a video played into the emulator's camera by a host-side virtual webcam (PD-029, D-13, D-19). **This sprint: synthetic benching only** (PD-030/PD-032 on the synthetic corpus, plus PD-029's procedure tested on synthetic video). Real-card bench runs happen **next sprint**, because they need PD-033 and PD-025, which stay in Next (D-23).
 
 ---
 
-## Now (Sprint 0 + Sprint 1) — Ready unless noted
+## Now (Sprint 0 + Sprint 1)
 
-| ID | Title | Owner | Epic |
-|---|---|---|---|
-| PD-001 | Repo scaffold: RN New Architecture app in `mobile/` | lead-dev | E0 |
-| PD-002 | `packages/domain/` pure-JS workspace with Jest | lead-dev | E0 |
-| PD-003 | Kotlin scanner native module skeleton (TurboModule) | android-native-dev | E0 |
-| PD-004 | `debug` / `field` build variants with hardened field manifest | lead-dev | E0 |
-| PD-005 | CI: lint + Jest + Kotlin unit tests + field build + manifest/dependency checks | lead-dev | E0 |
-| PD-006 | Fictitious-data repo guard | qa-engineer | E0 |
-| PD-007 | ADR-001: where parsing/HMAC run and the bridge payload contract | lead-dev | E0 |
-| PD-010 | Synthetic fixture generator (front OCR blocks + TD1 MRZ) | qa-engineer | V0.2 |
-| PD-011 | Canonical ID normalization (Kotlin only, D-9) | android-native-dev (vectors: qa-engineer) | V0.2 |
-| PD-012 | ID candidate finder in OCR text (ignore ghost number and serial) | android-native-dev | V0.2 |
-| PD-013 | Card date normalization (`DD.MM.YYYY`, Kotlin only, D-9) | android-native-dev (vectors: qa-engineer) | V0.2 |
-| PD-014 | TD1 MRZ structural parse with check digits | android-native-dev | V0.2 |
-| PD-015 | NICOP MRZ to identity fields (document number ≠ identity number) | android-native-dev | V0.2 |
-| PD-016 | Bilingual front parser: label-anchored fields | android-native-dev | V0.2 |
-| PD-017 | Front parser: Father vs Husband relation | android-native-dev | V0.2 |
-| PD-018 | Exact age-of-majority check | rn-dev | V0.3 |
-| PD-019 | Duplicate lookup by per-event HMAC reference | rn-dev (lookup) / android-native-dev (Keystore HMAC provider, PD-061) | V0.3 |
-| PD-020 | Redacted logger and PII pattern scanner — **Reopened / In progress** (review blockers + fatal-error reset D-15, see story) | rn-dev (logger, error handler) / qa-engineer (scanner) | V0.3 |
-| PD-008 | Field build refuses the public debug signing key (H1) + owner-held field key (D-12) — **In progress** | lead-dev | E0 |
-| PD-021 | Field manifest check becomes an allowlist (M1) | lead-dev | E0 |
-| PD-022 | Field dependency check: exact-coordinate allowlist, no telemetry (M2) | lead-dev | E0 |
-| PD-023 | No console / `android.util.Log` / external URLs in app code (M4, L2) | lead-dev | E0 |
-| PD-026 | ID consensus: never propose an ID from a single read (finding 1) | android-native-dev (regression: qa-engineer) | V0.2 |
-| PD-027 | TD1 MRZ locator tolerates 28–32 chars/line, check-digit-gated repair (finding 2) | android-native-dev | V0.2 |
-| PD-030 | Bench metrics schema and aggregator (aggregates only) | rn-dev (aggregator) / qa-engineer (metric definitions, tests) | V0.2 (pulled forward) |
-| PD-032 | Debug-APK bench replaying the corpus on device, exporting PD-030 aggregates only | android-native-dev (runner) / rn-dev (screen, export) | V0.2 (pulled forward) |
-| PD-029 | Host-side virtual-webcam replay for real-card bench on the emulator (D-13, D-19) | android-native-dev (QA: synthetic run, no residue) | V0.2 (pulled forward) |
+Statuses as of the PO acceptance pass on 2026-12-07 (merged tree 91eebc6). The status line in each story gives the reason for anything that is not Done.
+
+| ID | Title | Owner | Epic | Status |
+|---|---|---|---|---|
+| PD-001 | Repo scaffold: RN New Architecture app in `mobile/` | lead-dev | E0 | Done (CI), AC4 [PILOT] open |
+| PD-002 | `packages/domain/` pure-JS workspace with Jest | lead-dev | E0 | Done |
+| PD-003 | Kotlin scanner native module skeleton (TurboModule) | android-native-dev | E0 | In progress (AC4) |
+| PD-004 | `debug` / `field` build variants with hardened field manifest | lead-dev | E0 | Done (CI), AC5 [PILOT] open |
+| PD-005 | CI: lint + Jest + Kotlin unit tests + field build + manifest/dependency checks | lead-dev | E0 | In QA (AC1: one green hosted CI run) |
+| PD-006 | Fictitious-data repo guard | qa-engineer | E0 | Done |
+| PD-007 | ADR-001: where parsing/HMAC run and the bridge payload contract | lead-dev | E0 | In progress (AC4, AC5) |
+| PD-010 | Synthetic fixture generator (front OCR blocks + TD1 MRZ) | qa-engineer | V0.2 | Done |
+| PD-011 | Canonical ID normalization (Kotlin only, D-9) | android-native-dev (vectors: qa-engineer) | V0.2 | Done |
+| PD-012 | ID candidate finder in OCR text (ignore ghost number and serial) | android-native-dev | V0.2 | In QA (AC5 on PD-010 files) |
+| PD-013 | Card date normalization (`DD.MM.YYYY`, Kotlin only, D-9) | android-native-dev (vectors: qa-engineer) | V0.2 | Done |
+| PD-014 | TD1 MRZ structural parse with check digits | android-native-dev | V0.2 | In QA (AC1–2 on PD-010 files) |
+| PD-015 | NICOP MRZ to identity fields (document number ≠ identity number) | android-native-dev | V0.2 | Done |
+| PD-016 | Bilingual front parser: label-anchored fields | android-native-dev | V0.2 | Done |
+| PD-017 | Front parser: Father vs Husband relation | android-native-dev | V0.2 | In QA (review fixes QA-PD017-1..4, 2 security lows; OQ-28/29) |
+| PD-018 | Exact age-of-majority check | rn-dev | V0.3 | Done |
+| PD-019 | Duplicate lookup by per-event HMAC reference | rn-dev (lookup) / android-native-dev (Keystore HMAC provider, PD-061) | V0.3 | Done (CI), AC5 [PILOT] open, native provider is PD-061 |
+| PD-020 | Redacted logger and PII pattern scanner (review blockers + fatal-error reset D-15) | rn-dev (logger, error handler) / qa-engineer (scanner) | V0.3 | In progress (AC5 pilot, AC23–26) |
+| PD-008 | Field build refuses the public debug signing key (H1) + owner-held field key (D-12) | lead-dev | E0 | In progress (AC5, AC9, AC10) |
+| PD-021 | Field manifest check becomes an allowlist (M1) | lead-dev | E0 | Ready |
+| PD-022 | Field dependency check: exact-coordinate allowlist, no telemetry (M2) | lead-dev | E0 | Ready |
+| PD-023 | No console / `android.util.Log` / external URLs in app code (M4, L2) | lead-dev | E0 | Ready (AC1 already met via PD-020) |
+| PD-026 | ID consensus: never propose an ID from a single read (finding 1) | android-native-dev (regression: qa-engineer) | V0.2 | In progress (AC7 waits on PD-034/PD-037) |
+| PD-027 | TD1 MRZ locator tolerates 28–32 chars/line, check-digit-gated repair (finding 2) | android-native-dev | V0.2 | In progress (AC8–10, SR-M4) |
+| PD-030 | Bench metrics schema and aggregator (aggregates only) | rn-dev (aggregator) / qa-engineer (metric definitions, tests) | V0.2 (pulled forward) | Ready |
+| PD-032 | Debug-APK bench replaying the corpus on device, exporting PD-030 aggregates only | android-native-dev (runner) / rn-dev (screen, export) | V0.2 (pulled forward) | Ready |
+| PD-029 | Host-side virtual-webcam replay for real-card bench on the emulator (D-13, D-19) | android-native-dev (QA: synthetic run, no residue) | V0.2 (pulled forward) | Ready |
 
 Security review Sprint 0 (`docs/security/review-sprint0.md`) added PD-008 and PD-021…PD-023 to Now. They are small, CI-testable, and protect what Sprint 1 builds. **PD-008 goes first**: no build may reach a device that scans real cards until it is Done.
 
 Bench order: PD-003 (already in Now) is the prerequisite of PD-032 and is now prioritized right after PD-008. PD-032 may run on the synthetic corpus as soon as it is Done. Real-card runs (D-13, D-19): on the **emulator only**, fed by the PD-029 host-side virtual webcam through the app's CameraX path, so they wait for PD-033 and PD-025, which stay in Next: real-card runs are next sprint (D-23). Ground truth per D-14 and D-22. The single exception is a manual run on the owner's own phone with the owner's own card (D-13).
 
-Owners of PD-011…PD-019 set by ADR-0001 (`docs/adr/0001-parsing-hmac-location-and-bridge-contract.md`) and D-9: parsers that read raw OCR/MRZ (PD-012, PD-014…PD-017) run in Kotlin `mobile/android/scanner-core` (android-native-dev), because raw OCR text never crosses the bridge. PD-011/PD-013 (ID and card-date normalization) are **Kotlin only**; there is no JS implementation. The shared golden vectors in `packages/domain/test-vectors/` are the executable spec that the Kotlin tests run. PD-018/PD-019 stay in JS; PD-019 passes the raw input to the injected native HMAC provider, which normalizes then computes the reference. The criteria are platform-neutral. Wording that names Node (PD-016 AC5) reads as "on the JVM" for Kotlin stories; PO to confirm.
+Owners of PD-011…PD-019 set by ADR-0001 (`docs/adr/0001-parsing-hmac-location-and-bridge-contract.md`) and D-9: parsers that read raw OCR/MRZ (PD-012, PD-014…PD-017) run in Kotlin `mobile/android/scanner-core` (android-native-dev), because raw OCR text never crosses the bridge. PD-011/PD-013 (ID and card-date normalization) are **Kotlin only**; there is no JS implementation. The shared golden vectors in `packages/domain/test-vectors/` are the executable spec that the Kotlin tests run. PD-018/PD-019 stay in JS; PD-019 passes the raw input to the injected native HMAC provider, which normalizes then computes the reference. The criteria are platform-neutral. Wording that named Node for Kotlin stories now reads "on the JVM" (PD-016 AC5 corrected by the PO, 2026-12-07).
 
 ## Next (Draft; PLAN §9 steps 1–5)
 
@@ -87,7 +91,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-001 — Repo scaffold: RN New Architecture app in `mobile/`
 - As an **agent**, I want a field app shell that installs and starts on Android, so that every later feature has a home.
-- Ref: PLAN §1 (Application terrain), CLAUDE.md Conventions. Status: **Ready**. Owner: lead-dev. Deps: none.
+- Ref: PLAN §1 (Application terrain), CLAUDE.md Conventions. Status: **Done (CI)** (PO, 2026-12-07): AC1 (field variant builds locally with New Architecture), AC2 (network-API lint rule), AC3 (`mobile/` imports `@pakdraw/domain` through the workspace) met. AC4 [PILOT] open. Owner: lead-dev. Deps: none.
 - AC
   1. Given a clean checkout, when `mobile/` is built for Android with New Architecture enabled, then the build succeeds and the app is JS/JSX (no TypeScript requirement).
   2. Given the app starts, when the root screen renders, then it shows a placeholder "Event" screen and makes no network call (no fetch/XHR/WebSocket in the bundle's own code; checked by a lint rule).
@@ -96,7 +100,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-002 — `packages/domain/` pure-JS workspace with Jest
 - As an **admin**, I want business rules in a platform-free package, so that they are testable in CI and shareable with a future admin client.
-- Ref: PLAN §1 (Administration), CLAUDE.md Conventions. Status: **Ready**. Owner: lead-dev. Deps: none.
+- Ref: PLAN §1 (Administration), CLAUDE.md Conventions. Status: **Done** (PO, 2026-12-07: domain Jest 202 green, domain lint guard self-test, entry point only re-exports). Owner: lead-dev. Deps: none.
 - AC
   1. Given `packages/domain`, when `npm test` (or the workspace equivalent) runs, then Jest executes and reports coverage.
   2. Given any file in `packages/domain/src`, when lint runs, then imports of `react-native`, `react`, Node `fs`/`net`/`http` or any network/storage API fail the lint.
@@ -104,7 +108,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-003 — Kotlin scanner native module skeleton (TurboModule)
 - As an **agent**, I want the native scanner module wired to RN, so that camera/OCR work can land in Kotlin without bridge rework.
-- Ref: PLAN §3, §4.B.1. Status: **Ready**. Owner: android-native-dev. Deps: PD-001, PD-007.
+- Ref: PLAN §3, §4.B.1. Status: **In progress** (PO, 2026-12-07): AC1–3 met. AC4 open: there is no unit test on the module's I/O wrapper proving no file is created in cache/files dirs. Owner: android-native-dev. Deps: PD-001, PD-007.
 - AC
   1. Given the app, when JS calls `PakScanner.getInfo()`, then it receives `{ moduleVersion, newArch: true }` and nothing else.
   2. Given the module spec, when reviewed, then no method returns or accepts image bytes, base64, file paths to images or frames (bridge contract from ADR-001).
@@ -113,7 +117,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-004 — `debug` / `field` build variants with hardened field manifest
 - As a **supervisor**, I want a field build that cannot reach the Internet or leak through backups, so that identity data stays on the device.
-- Ref: PLAN §5.B.2, §3 (no downloadable Play Services). Status: **Ready**. Owner: lead-dev. Deps: PD-001.
+- Ref: PLAN §5.B.2, §3 (no downloadable Play Services). Status: **Done (CI)** (PO, 2026-12-07): AC1–2 met (`check-field-manifest` passes on the real merged field manifests), AC3 met (ADR-0003, `pk.pakdraw.app.debug`), AC4 met (`npm run android:field-deps` on 91eebc6: "PASS field dependency graph", exit 0). AC5 [PILOT] open. Owner: lead-dev. Deps: PD-001.
 - AC
   1. Given the merged manifest of the `field` variant, when inspected, then there is no `android.permission.INTERNET` (direct or from a library).
   2. Given the merged `field` manifest, then `android:allowBackup="false"` and `dataExtractionRules`/`fullBackupContent` point to rules that exclude everything.
@@ -123,7 +127,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-005 — CI pipeline
 - As a **supervisor**, I want every change checked automatically, so that invariants cannot regress silently.
-- Ref: CLAUDE.md Invariants. Status: **Ready**. Owner: lead-dev. Deps: PD-001…PD-004.
+- Ref: CLAUDE.md Invariants. Status: **In QA** (PO, 2026-12-07): `.github/workflows/ci.yml` defines every step, uses no secrets and uploads no artifact (AC4). `ci:js`, the field build, the manifest check and the field dependency check (`npm run android:field-deps`: "PASS field dependency graph", exit 0) pass locally on 91eebc6, so AC2 and AC3 are met. To close: one green hosted CI run on push/PR (AC1). This story is about the hosted pipeline itself, so a local run does not close AC1. Owner: lead-dev. Deps: PD-001…PD-004.
 - AC
   1. Given a push/PR, when CI runs, then it executes ESLint, Jest (domain + mobile), Kotlin unit tests and `assembleField` (test-signed; ADR-0003 uses build types, so the task is not `assembleFieldRelease`).
   2. Given the field build, when CI runs the manifest check (PD-004 AC1–2) and the dependency check (PD-004 AC4), then a violation fails the pipeline with a named rule.
@@ -132,7 +136,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-006 — Fictitious-data repo guard
 - As a **participant**, I want my real card never to end up in the code repo, so that my identity is not exposed.
-- Ref: CLAUDE.md Invariants (fictitious data), `docs/card-layouts.md`. Status: **Ready**. Owner: qa-engineer. Deps: PD-005.
+- Ref: CLAUDE.md Invariants (fictitious data), `docs/card-layouts.md`. Status: **Done** (PO, 2026-12-07: `check-fictitious-data` self-tests cover AC1–4 and the guard runs in `ci:js` and in `ci.yml`). Owner: qa-engineer. Deps: PD-005.
 - AC
   1. Given `.gitignore`, then `specimens-private/` is ignored.
   2. Given a commit that adds an image (`jpg/jpeg/png/webp/heic/pdf`) outside an allow-listed `fixtures/synthetic/` path, when CI runs, then it fails.
@@ -141,7 +145,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-007 — ADR-001: parsing/HMAC location and bridge payload contract
 - As an **agent**, I want a clear split between native and JS, so that speed targets and the no-image/no-PII-at-rest invariants are both met.
-- Ref: PLAN §3, CLAUDE.md "No images over the JS bridge". Status: **Ready**. Owner: lead-dev (review: security-reviewer). Deps: none.
+- Ref: PLAN §3, CLAUDE.md "No images over the JS bridge". Status: **In progress** (PO, 2026-12-07): AC1–3 met by ADR-0001 and amendment A1 (security sign-off on §8.3/§8.4). Open: AC4, because §6 still presents QR pairing as a proposal and does not say it is superseded by PD-024/PD-078. AC5 is also open: line 28 still reads "The key never leaves the Keystore" (not reworded per D-20), and there is no `hmacReference` membership-oracle note and no "never pass a `Throwable` to `promise.reject`" rule. Note for the ADR edit (PD-017 security review): §4.2 must state that a `proposed` field is a suggestion only and needs agent confirmation (PD-037) before any public use (Live, public display, export, relation wording). Owner: lead-dev (review: security-reviewer). Deps: none.
 - AC
   1. Given `docs/adr/0001-*.md` (ADR naming `NNNN-title.md`), then it decides where these run: ID normalization, ID candidate search, MRZ parse, front parse, majority, HMAC computation (Keystore key) and duplicate lookup. It gives reasons in terms of T-dup, T-fields and testability in CI.
   2. It defines the native-to-JS payload schema (corners, state, quality, fields + confidences) and states whether raw OCR text or MRZ lines may cross the bridge. If they may, it says how they are kept memory-only and cleared.
@@ -151,9 +155,10 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-008 — Field build refuses the public debug signing key (H1)
 - As a **supervisor**, I want the field APK to be impossible to sign with a publicly known key, so that nobody can push a malicious "update" that reads the event DB, uses its Keystore keys or re-adds `INTERNET`.
-- Ref: PLAN §5.B.2, §7; `docs/security/review-sprint0.md` H1 (`mobile/android/app/build.gradle:42-48,73`, `app/debug.keystore`). Status: **In progress** (lead-dev, 2026-12-07). Owner: lead-dev (review: security-reviewer). Deps: PD-004, PD-005. **Blocks any use with real cards** (exceptions: D-13).
+- Ref: PLAN §5.B.2, §7; `docs/security/review-sprint0.md` H1 (`mobile/android/app/build.gradle:42-48,73`, `app/debug.keystore`). Status: **In progress** (PO, 2026-12-07). Met: AC1, AC2, AC6, AC8 (verified locally on 91eebc6), AC3 (`ci.yml` has no secret and no upload step), AC4 (buildSrc tests), AC7 (`check-no-signing-files` in `ci:js`). Open: AC5 (owner generates the real key, and real-card use also needs PD-020 AC23–24/SR-H2), AC9 (SR-M1), AC10 (SR-M2), and the certificate pin in PD-080. Owner: lead-dev (review: security-reviewer). Deps: PD-004, PD-005. **Blocks any use with real cards** (exceptions: D-13).
 - Key custody (D-12, closes OQ-20): the owner generates the real field signing key **once, on their own machine, with `keytool`**, and types the passwords themselves; passwords never pass through an agent. The keystore lives in `signing/` (gitignored) next to a gitignored `signing/keystore.properties`. The owner keeps an offline backup copy. The key is never in the repo or CI.
 - Evidence note (lead-dev, 2026-12-07): the Android build wiring in `mobile/android/app/build.gradle` (AC1, AC2, AC6, AC8) is **unverified locally** because there is no Android SDK on the dev machine. The first CI android job run is the evidence; QA does not mark those ACs met before that run is green.
+- PO decision (2026-12-07, supersedes the note above for these ACs): a local field build of the merged tree is accepted as evidence for AC1, AC2, AC6 and AC8. Those ACs test Gradle signing logic that behaves the same on any runner. The local runs were: without `signing/`, the build fails with `FIELD-SIGN-NO-CONFIG`; the CI-test build produces `pakdraw-UNSIGNED-TEST-DO-NOT-INSTALL-field-unsigned.apk`; no password appears in the output. A green hosted run is still needed for PD-005, whose subject is the hosted pipeline. If that run contradicts this local evidence, these ACs are reopened.
 - AC
   1. Given `assembleField` runs with a signing config whose certificate is the RN template debug certificate (or any keystore with password `android`), when no explicit CI-test flag is set, then the build fails with a named rule.
   2. Given the CI-test flag is set, then the build succeeds but the APK file name and version name carry the non-distributable marker `UNSIGNED-TEST-DO-NOT-INSTALL` (APK `pakdraw-UNSIGNED-TEST-DO-NOT-INSTALL-field-unsigned.apk`), and the build log says the APK must not be installed on a field device.
@@ -190,7 +195,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-023 — No console, `android.util.Log` or external URLs in app code (M4, L2)
 - As a **participant**, I want no code path able to print my data to the system log or open a web link, so that logcat and browsers never see it.
-- Ref: PLAN §5.B.4; review M4 (`.eslintrc.js:47`), L2. Status: **Ready**. Owner: lead-dev (lint), rn-dev, android-native-dev. Deps: PD-020.
+- Ref: PLAN §5.B.4; review M4 (`.eslintrc.js:47`), L2. Status: **Ready** (not started as its own story). AC1 is already met: the root-config `console.*` ban landed with PD-020 AC13, along with the literal-`Error` rule from PD-020 AC9. AC2–5 are open: field-bundle grep, `android.util.Log`/`println`/`printStackTrace` ban, `Linking.openURL` rule, logcat inputs. Owner: lead-dev (lint), rn-dev, android-native-dev. Deps: PD-020.
 - AC
   1. Given app and domain code, when lint runs, then every `console.*` call (including `warn`/`error`) fails. Logging goes through the PD-020 logger only.
   2. Given the field JS bundle, then it contains no `console.*` call from app code (stripped at build; a CI grep on the bundle checks it).
@@ -204,7 +209,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-010 — Synthetic fixture generator
 - As a **QA engineer** acting for the agent, I want deterministic fictitious CNIC/NICOP fixtures, so that parsers are tested without real cards.
-- Ref: PLAN §4.A.2, `docs/card-layouts.md`. Status: **Ready**. Owner: qa-engineer. Deps: PD-002, PD-006.
+- Ref: PLAN §4.A.2, `docs/card-layouts.md`. Status: **Done** (PO, 2026-12-07: `synthetic-fixtures` self-tests cover AC1–5, including the independent ICAO oracle and the committed files matching the seed). Owner: qa-engineer. Deps: PD-002, PD-006.
 - AC
   1. Given a seed, when the generator runs, then it outputs the same set every time: front OCR blocks (text + bounding boxes, values below labels, per card-layouts) for Smart CNIC and Smart NICOP, and TD1 MRZ triplets (3 × 30) for Smart NICOP backs.
   2. Generated fronts include variants: `Father Name` and `Husband Name`; ID with dashes, without dashes, with Urdu digits; the 5-digit ghost number; the Urdu name block below the Latin name. Backs include the 12-digit serial text.
@@ -214,7 +219,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-011 — Canonical ID normalization
 - As an **agent**, I want an ID typed or read in any digit script or dash style to become one canonical form, so that the same person always maps to the same reference.
-- Ref: PLAN §4.C.1, §5.C, CLAUDE.md "Canonical ID". Target: enables T-dup and T-fix. Status: **Ready**. Owner: android-native-dev, Kotlin only in `mobile/android/scanner-core` (ADR-0001, D-9); golden vectors reviewed by qa-engineer. Deps: PD-002, PD-007.
+- Ref: PLAN §4.C.1, §5.C, CLAUDE.md "Canonical ID". Target: enables T-dup and T-fix. Status: **Ready**. Owner: android-native-dev, Kotlin only in `mobile/android/scanner-core` (ADR-0001, D-9); golden vectors reviewed by qa-engineer. Deps: PD-002, PD-007. Status update: **Done** (PO, 2026-12-07). `NormalizationVectorsTest` runs every shared `canonical-id.json` vector, including reason codes, with no local copies (M6), and checks that the reason does not echo the input. `packages/domain` exports only a display mask (`maskIdInput`), not a normalizer.
 - AC
   1. Given input `99999-1234567-1`, `9999912345671`, `٩٩٩٩٩-١٢٣٤٥٦٧-١` (Arabic-Indic) or `۹۹۹۹۹–۱۲۳۴۵۶۷–۱` (Urdu digits, en dash), when normalized by the Kotlin normalizer, then the output is `99999-1234567-1` for all of them.
   2. Given dash variants U+2010–U+2015, U+2212, U+FE63, U+FF0D, or spaces in place of dashes, then they are accepted at the 5/7/1 boundaries only.
@@ -225,7 +230,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-012 — ID candidate finder in OCR text
 - As an **agent**, I want the app to pick the real identity number from all the numbers on the card, so that the scan does not lock on the wrong one.
-- Ref: PLAN §3 (ID as anchor), §4.C.1, `docs/card-layouts.md`. Target: T-fix. Status: **Ready**. Owner: android-native-dev (ADR-0001). Deps: PD-010, PD-011.
+- Ref: PLAN §3 (ID as anchor), §4.C.1, `docs/card-layouts.md`. Target: T-fix. Status: **In QA** (PO, 2026-12-07). AC1–4 are met (`IdCandidateFinderTest`). AC5 is open: the 100 % test runs on an in-test generator (`SyntheticCards`, commented "PD-010 fixtures not on this branch yet"). The PD-010 fronts reach the finder only through `FrontParserTest`, and `fixtures/synthetic/backs.json` is never loaded. To close: run the finder over all PD-010 fronts and backs files. Owner: android-native-dev (ADR-0001). Deps: PD-010, PD-011.
 - AC
   1. Given front OCR text that contains the ID under `Identity Number` and a 5-digit ghost number, when candidates are searched, then exactly one candidate is returned: the canonical ID.
   2. Given back OCR text with the ID top right and a 12-digit serial under the QR, then only the 13-digit ID is returned. The serial is never returned, nor is it merged with neighbouring digits into 13.
@@ -235,7 +240,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-013 — Card date normalization
 - As an **agent**, I want card dates read reliably, so that majority and expiry are computed right.
-- Ref: PLAN §4.C.1, `docs/card-layouts.md` (`DD.MM.YYYY`). Status: **Ready**. Owner: android-native-dev, Kotlin only in `mobile/android/scanner-core` (ADR-0001, D-9); golden vectors reviewed by qa-engineer. Deps: PD-011 (shared Kotlin digit mapper).
+- Ref: PLAN §4.C.1, `docs/card-layouts.md` (`DD.MM.YYYY`). Status: **Ready**. Owner: android-native-dev, Kotlin only in `mobile/android/scanner-core` (ADR-0001, D-9); golden vectors reviewed by qa-engineer. Deps: PD-011 (shared Kotlin digit mapper). Status update: **Done** (PO, 2026-12-07). Every shared `card-date.json` vector passes on the JVM, including separators, digit scripts, impossible dates and 29.02.2000. `CardDate.toString()` is redacted, and `packages/domain/src/dates.js` holds only ISO helpers, no card-date parser.
 - AC
   1. Given `03.07.1990`, `03-07-1990`, `03/07/1990` or the same in Urdu/Arabic digits, then the Kotlin normalizer returns the date `{y:1990,m:7,d:3}` held in memory.
   2. Given an impossible date (`31.02.1990`, `29.02.2001`, month 13), then the result is `invalid`.
@@ -245,7 +250,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-014 — TD1 MRZ structural parse with check digits
 - As an **agent**, I want the NICOP back MRZ validated, so that it can confirm the front reading.
-- Ref: PLAN §4.C.2, `docs/card-layouts.md` (TD1 3 × 30). Status: **Ready**. Owner: android-native-dev (ADR-0001). Deps: PD-010.
+- Ref: PLAN §4.C.2, `docs/card-layouts.md` (TD1 3 × 30). Status: **In QA** (PO, 2026-12-07). AC3–5 are met (`Td1MrzParserTest`: structure errors never throw, `long_document_number` gives `unsupported_variant`, `toString` is redacted). AC1–2 are met in substance on an in-test generator (`SyntheticMrz`) and the ICAO specimen. The PD-010 files (`fixtures/synthetic/mrz.json` valid and one-corrupted-check sets) are not loaded by any Kotlin test. To close: load them. PD-027 AC8 needs the same loader. Owner: android-native-dev (ADR-0001). Deps: PD-010.
 - AC
   1. Given three 30-character lines from PD-010 valid fixtures, when parsed, then the result has document code, issuing state, document number, optional fields, DOB, sex, expiry, nationality and name parts. Every check digit (doc number, DOB, expiry, composite) is reported `valid`.
   2. Given the corrupted fixtures, then each one reports exactly the failing check and the overall `valid: false`.
@@ -255,7 +260,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-015 — NICOP MRZ to identity fields
 - As an **agent**, I want a valid MRZ to confirm ID, DOB, expiry and sex, so that NICOP registrations need fewer corrections.
-- Ref: PLAN §4.C.3, `docs/card-layouts.md` (document number ≠ identity number). Target: T-fix. Status: **Ready**. Owner: android-native-dev (ADR-0001). Deps: PD-011, PD-014.
+- Ref: PLAN §4.C.3, `docs/card-layouts.md` (document number ≠ identity number). Target: T-fix. Status: **Done** (PO, 2026-12-07). `NicopMrzTest` covers AC1–5: the ID comes from the optional field and never from the document number, absent when not 13 digits, DOB century rule with 20YY expiry, nothing confirmed on a failed check, and front≠MRZ gives `conflict`/`uncertain`. Owner: android-native-dev (ADR-0001). Deps: PD-011, PD-014.
 - AC
   1. Given a valid Smart NICOP fixture MRZ, then `identityNumber` is the canonical 13-digit ID taken from the line-1 optional field, and `documentNumber` is the 9-character document number. They are never swapped or equated.
   2. Given an MRZ whose optional field has no 13-digit ID, then `identityNumber` is `absent` (not inferred from the document number).
@@ -265,18 +270,21 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-016 — Bilingual front parser: label-anchored fields
 - As an **agent**, I want name, ID and dates proposed from the front scan, so that I only confirm instead of typing.
-- Ref: PLAN §4.C.1, `docs/card-layouts.md` (values below labels). Target: T-fields (CI measures parse time only; [PILOT] for end-to-end). Status: **Ready**. Owner: android-native-dev (ADR-0001). Deps: PD-010, PD-012, PD-013.
+- Ref: PLAN §4.C.1, `docs/card-layouts.md` (values below labels). Target: T-fields (CI measures parse time only; [PILOT] for end-to-end). Status: **Done** (PO, 2026-12-07; QA record `docs/qa/PD-016.md`). AC1–5 are verified: 9/9 fields on 50/50 PD-010 fronts, order-invariant, missing DOB blocks, ghost never assigned, p95 < 0.1 ms on the JVM. The security review passed with follow-ups fixed, and QA's two bugs are fixed. AC6 is a scope note. End-to-end T-fields stays [PILOT] under PD-053. Open bench item (to PD-032): name-wrap thresholds were tuned on synthetic geometry only; check them on the bench corpus. Owner: android-native-dev (ADR-0001). Deps: PD-010, PD-012, PD-013.
 - AC
   1. Given Smart CNIC and Smart NICOP bilingual fixture blocks, then the parser returns `name`, `nameUrdu` (Unicode kept as-is), `relationName`, `gender`, `countryOfStay`, `identityNumber`, `dateOfBirth`, `dateOfIssue` and `dateOfExpiry`. Each field has a confidence in [0,1] and a status `proposed|uncertain|missing`.
   2. Given rotated/shuffled block order (same geometry), then results are unchanged (geometry-based, not order-based).
   3. Given a missing `Date of Birth` value, then that field is `missing` and the overall result is `blocked_essential_uncertain` (PLAN §4.C.5 blocking rule). Essential fields: ID, DOB (pending confirmation in OQ-15).
   4. Given a 5-digit ghost number near the bottom-left, then it is never assigned to any field.
-  5. CI: parse of one fixture ≤ 50 ms p95 in Node (internal budget toward T-fields; lead-dev may adjust).
+  5. CI: parse of one fixture ≤ 50 ms p95 on the JVM (`scanner-core` test; internal budget toward T-fields; lead-dev may adjust).
   6. Fully Urdu fronts are out of scope (see PD-050, OQ-8).
 
 ### PD-017 — Front parser: Father vs Husband relation
 - As an **admin**, I want the relation label read as printed, so that "Wife of / Daughter of" display options are never wrong.
-- Ref: PLAN §4.C.4, §1 (Affichage public), `docs/card-layouts.md`. Status: **Ready**. Owner: android-native-dev (ADR-0001). Deps: PD-016.
+- Ref: PLAN §4.C.4, §1 (Affichage public), `docs/card-layouts.md`. Status: **In QA**, under review (2026-12-07, branch `feat/PD-017-relation-label`). Review fixes are in progress for QA-PD017-1..4 and two security lows. In QA-PD017-3, a label-like relation value on a husband card proposed `father`; the fix restricts relation labels to the printed label region. Owner: android-native-dev (ADR-0001). Deps: PD-016.
+- AC1 owner questions: OQ-28 (plurals and possessives as the same label) and OQ-29 (≤ 1 edit on "Name" on top of the keyword edit). The implementation currently accepts both; acceptance follows the owner's answer.
+- Display safety: relation wording needs agent confirmation of relation and gender (PD-037 item 5) and an event opt-in for public use (PD-073).
+- Follow-up item (owner, not blocking PD-017): no Urdu relation label (e.g. ولدیت, زوجہ, والد کا نام, شوہر کا نام) is documented in `docs/card-layouts.md` or present in any fixture. Such labels currently fail safe to `unknown`. The owner checks whether any real card prints an Urdu relation label, recording **layout facts only (label text and position), never values**. If one exists, it is added to `docs/card-layouts.md`, the PD-010 fixtures and a PD-017 follow-up story.
 - AC
   1. Given the label `Father Name`, then `relationType = father`. Given `Husband Name`, then `relationType = husband`. Case-insensitive, with at most 1 character edit on the keyword.
   2. Given neither label, or both, then `relationType = unknown` and the field is `uncertain`. It is never defaulted to `father`.
@@ -284,7 +292,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-026 — ID consensus: never propose an ID from a single read
 - As an **agent**, I want the app to propose an ID only when several reads agree, so that one OCR misread never becomes a wrong registration or a missed duplicate.
-- Ref: PLAN §3 ("lu de façon identique sur plusieurs images consécutives"), §4.C.3 (fusion: a conflicting number is to be reviewed). Target: **T-fix** (< 5 % ID corrections). Status: **Ready**. Owner: android-native-dev; regression test: qa-engineer. Deps: PD-012 (stability tracker in scanner-core), PD-015; PD-034 consumes it. Evidence: owner local test finding 1 (D-10).
+- Ref: PLAN §3 ("lu de façon identique sur plusieurs images consécutives"), §4.C.3 (fusion: a conflicting number is to be reviewed). Target: **T-fix** (< 5 % ID corrections). Status: **In progress** (PO, 2026-12-07). AC1–6 are met: `IdConsensus` with N = 3, 0 wrong IDs proposed in the regression set. AC7 is open: explicit agent confirmation on the PD-037 screen and the PD-034 consistent-misread metric. It cannot close before PD-034 and PD-037, so the story stays open until then. Owner: android-native-dev; regression test: qa-engineer. Deps: PD-012 (stability tracker in scanner-core), PD-015; PD-034 consumes it. Evidence: owner local test finding 1 (D-10).
 - AC
   1. Given a single read that returns a valid 13-digit ID as an unambiguous match, then the ID is **not** `proposed` and triggers no auto-capture. Its status is `pending` until N reads agree (N configurable, default set by lead-dev, tuned in PD-034).
   2. Given N reads where all are identical, then the ID is `proposed`. Given any differing valid 13-digit read within the same window, then the field is `uncertain`, with no automatic choice.
@@ -296,7 +304,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-027 — TD1 MRZ locator tolerates 28–32 chars per line, check-digit-gated repair
 - As an **agent**, I want a NICOP back MRZ found even when OCR adds or drops a character, so that the MRZ can still confirm the front instead of being silently skipped.
-- Ref: PLAN §4.C.2 (identify lines, validate structure and check digits). Target: T-fix. Status: **Ready**. Owner: android-native-dev. Deps: PD-014, PD-010. Evidence: owner local test finding 2 (D-10): `Td1MrzLocator` requires exactly 30 chars, one stray char on line 1 (31) meant the MRZ was never located.
+- Ref: PLAN §4.C.2 (identify lines, validate structure and check digits). Target: T-fix. Status: **In progress** (PO, 2026-12-07). AC1–7 are met: tolerant locator, significance gate, 0 wrong MRZs in 18,360 two-error reads. AC8–10 (SR-M4) are open; AC8 needs the PD-010 `mrz.json` loader (see PD-014). Owner: android-native-dev. Deps: PD-014, PD-010. Evidence: owner local test finding 2 (D-10): `Td1MrzLocator` requires exactly 30 chars, one stray char on line 1 (31) meant the MRZ was never located.
 - AC
   1. Given candidate lines of 28–32 characters, then the locator treats them as TD1 candidates. Lines outside that range are not located.
   2. Given a line that is not 30 characters, then the locator tries repairs made of single-character inserts or deletes (|length − 30| edits on that line) and keeps a repair **only if the repaired MRZ passes every check digit** (doc number, DOB, expiry, composite) in the PD-014 parse.
@@ -366,7 +374,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-018 — Exact age-of-majority check
 - As an **agent**, I want the app to tell me instantly and exactly whether the participant is of age, so that I never have to calculate.
-- Ref: PLAN §5.A.4, §4.C.5. Status: **Ready**. Owner: rn-dev (ADR-0001). Deps: PD-013.
+- Ref: PLAN §5.A.4, §4.C.5. Status: **Done** (PO, 2026-12-07: `majority.test.js` covers AC1–5, including both leap-day rules, `config_missing` fail-closed, the result shape `{status, reasonCode, birthYear}`, and the redacted refusal log). Owner: rn-dev (ADR-0001). Deps: PD-013.
 - AC
   1. Given an event with `majorityAge = N` and reference date R, when DOB is exactly N years before R, then the result is `eligible`. One day later, it is `underage`.
   2. Given a DOB of 29 Feb, then the non-leap-year rule follows the event configuration `leapDayRule` (`feb28|mar1`). Event creation defaults it to `mar1` (proposed, D-6). Example (fictitious): `majorityAge = 18`, DOB 29.02.2008, R = 28.02.2026 gives `underage` and R = 01.03.2026 gives `eligible`.
@@ -376,7 +384,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-019 — Duplicate lookup by per-event HMAC reference
 - As an **agent**, I want to know before filling anything that this person is already registered, so that I don't waste time or issue two tickets.
-- Ref: PLAN §5.A.1, §5.B.1, §5.C. Target: **T-dup < 200 ms**. Status: **Ready**. Owner: rn-dev (lookup) / android-native-dev (Keystore HMAC provider, PD-061) (ADR-0001). Deps: PD-011, PD-007.
+- Ref: PLAN §5.A.1, §5.B.1, §5.C. Target: **T-dup < 200 ms**. Status: **Done (CI)** (PO, 2026-12-07). AC1–4 are met on the JS side with the vector-backed fake provider (`dedup.test.js`; 10,000 refs, lookup p95 ≤ 20 ms). AC5 [PILOT] is open and cannot run until the native Keystore HMAC provider exists (PD-061, not started). Owner: rn-dev (lookup) / android-native-dev (Keystore HMAC provider, PD-061) (ADR-0001). Deps: PD-011, PD-007.
 - AC
   1. Given an injected `hmacProvider(eventId, rawInput)` (Keystore-backed native provider in the app, which normalizes per PD-011 then computes the reference; deterministic fake in CI that maps inputs through the shared golden vectors, with no JS normalizer, D-9), when an ID is looked up, then JS passes the raw input unchanged and the index is queried by the reference only. Neither the raw input nor the canonical ID is stored in the index.
   2. Given `99999-1234567-1` registered, when `9999912345671` or the Urdu-digit form is looked up in the same event, then the result is `duplicate` with `{ ticketNumber, originDevice }` only (no name, ID or date).
@@ -386,7 +394,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-020 — Redacted logger and PII pattern scanner
 - As a **participant**, I want my number, name and birth date never written to logs or exports, so that a lost phone or shared log doesn't expose me.
-- Ref: PLAN §5.B.4, §7 (Données minimales); AC19–22: owner decision D-15 (serves PLAN §5.A field flow). Status: **Reopened / In progress** (2026-12-07, review; AC19–22 added by D-15). Owners: rn-dev (logger, error handler, fatal-error reset, lint), qa-engineer (scanner, gate). Deps: PD-002, PD-010.
+- Ref: PLAN §5.B.4, §7 (Données minimales); AC19–22: owner decision D-15 (serves PLAN §5.A field flow). Status: **In progress** (PO, 2026-12-07). AC1–4 and AC19–22 are met and merged: logger, scanner, the gate scanning real log lines with 0 hits, and fatal reset with the bilingual notice. The reopen blockers AC6–18 are reported closed by the merge. QA confirms them item by item in `docs/qa/PD-020.md` before the story is accepted. Open: AC5 [PILOT] (logcat on a field build), AC23–24 (SR-H2 native error path, which blocks real-card use), AC25 (SR-M3 separators), AC26 (lows). Owners: rn-dev (logger, error handler, fatal-error reset, lint), qa-engineer (scanner, gate). Deps: PD-002, PD-010.
 - Reopen reason (review blockers; each maps to new criteria below):
   - **B-a** The PII gate scanned **0 messages**: a logger test mocks `console`, so AC4 passed vacuously → AC7.
   - **B-b** No global JS error handler: RN's default handler writes error messages and stacks to logcat → AC8, AC9.
@@ -435,6 +443,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
   2. (F-1b) Given a fatal reset (PD-020 AC19) or a restart after a crash, then the start screen shows the outcome of the last Confirm: "Last registration saved, ticket #NNNN" or "Last registration NOT saved — scan again" (EN/UR). It shows the ticket number only, never a name, ID or date.
   3. (F-1b) Given that outcome, then it is derived only from persisted business state: a confirm-attempt marker written at the Confirm tap (attempt id and time, no identity data) and the ticket committed for that attempt, if any. It never reads in-memory identity data. Given no Confirm was tapped before the reset, then no outcome line is shown.
   4. (F-1b) Given the marker, then it holds no ID, HMAC reference, name or date, and the PD-020 gate on logs and the DB-dump privacy check report zero hits.
+  5. (PD-017 security review, MEDIUM) The parser can mark `relationType` `proposed` from the label alone, and gender can be misread independently. So: given a registration, a relation wording ("Son of / Daughter of / Wife of", EN/UR) is derived and stored for display only after the agent has explicitly confirmed **both** `relationType` and `gender` on this screen. Given either one is unconfirmed or `unknown`, then no relation wording exists for that participant. Tests: a proposed-but-unconfirmed relation or gender yields no wording. A confirmed `husband` with a confirmed `male` gender also yields no wording; it is flagged for review instead.
 - **PD-038** Manual entry fallback reachable in one gesture, numeric keypad, `#####-#######-#` mask, same normalization/dup path. §5.A.5. Review M3/L3 additions: the ID is typed on an **in-app numeric keypad** (no system IME sees it); every other text field has autofill, autocorrect and personalized learning off (`importantForAutofill=no`, `autoCorrect=false`, IME no-personalized-learning flag). Manual duplicate lookups are rate-limited per agent session (threshold set by lead-dev, then locked until supervisor PIN), and the audit stores the count only, never the looked-up reference.
 - **PD-025** App-wide `FLAG_SECURE` (review M3). As a **participant**, I want no screen of the app to be captured by screenshots, screen recording or the recents preview, so that my card and data never leave the app as an image. §5.B.2–3. Owner: android-native-dev. Deps: PD-001. Must be Done before PD-033 shows a camera preview. Draft AC:
   1. Given `MainActivity.onCreate`, then `FLAG_SECURE` is set before the first frame, for every screen.
@@ -512,7 +521,7 @@ Multi-device exchange is by encrypted file shared through any channel (D-5). Fil
 - **PD-075** Export via Android share sheet. As an **agent**, I want to send my new registrations to the admin device in one gesture through any app I have, so that duplicates across devices are caught without Internet in our app. `ACTION_SEND` through a `FileProvider` URI, no `INTERNET` permission. The file name is opaque (format prefix + random id, no event name, person data or date of birth). Exports cover everything since the last acknowledged sequence. The shared file is ciphertext only and is deleted per P-3 (OQ-18, pending owner): not on share return, but by a sweep at app start/resume, on the next export, after a 15-min TTL and at event close/purge. The admin device can export the consolidated HMAC reference index in the same format, so agents can detect duplicates registered on other devices. §6.3. Deps: PD-071, PD-074. Review additions: (L1) the share intent sets no `EXTRA_SUBJECT`/`EXTRA_TEXT` and uses a generic MIME type; the user guide documents that third-party apps may retain the file. (L5) The agent-side copy of the admin index holds only reference, ticket number and origin device. (P-3) File lives in `noBackupFilesDir/exports/<random>`, served by a non-exported `FileProvider` with a read-only grant; USB export uses `ACTION_CREATE_DOCUMENT`; QA test: export → force-stop → restart leaves no file after the sweep.
 - **PD-076** Import via "open with" and file picker. As an **admin**, I want to open a received batch from WhatsApp, email, USB or Bluetooth and see what was accepted or rejected, so that I can merge without a network. The content URI is read as a stream, with no copy to disk. Validation is PD-074. The result screen shows counts and reason codes only. The intent filter declares the batch MIME type, never `*/*` (review M5). §6.3–6.4. Deps: PD-074.
 - **PD-072** Merge and closure. A canonical ID maps to one participant (same HMAC reference). Conflicts, missing sequences and absent final batches are reported. The closure report and the supervisor-only closure exception have a logged reason. Gate: file-based exchange instead of the §6.7 isolated router: Android to Android via share sheet, replay by file, revoked device, two divergent records, absent agent, a duplicate registered on two devices at the same time, and a merge of 2,000 registrations from 10 devices [PILOT]. §6.4, §6.7. Deps: PD-076.
-- **PD-073** Draw from a locked snapshot whose hash is shown before the draw. `SecureRandom`, per-person cap, prize stock, result saved before display. Read-only Live showing the ticket number only by default, on the admin screen or by HDMI mirroring. Serving Live to a browser over LAN is part of PD-077. §6.5–6. Owner addition (D-24, ADR-0004 §9 item 4): optional paper closure record. AC: given event closure, then the admin can display a printable/copyable record holding only the snapshot hash and the winning ticket numbers (no name, ID, date or other private data), so the draw can be verified later even if the admin phone is lost (D-18). The PD-020 scanner on the record's text reports zero hits.
+- **PD-073** Draw from a locked snapshot whose hash is shown before the draw. `SecureRandom`, per-person cap, prize stock, result saved before display. Read-only Live showing the ticket number only by default, on the admin screen or by HDMI mirroring. Serving Live to a browser over LAN is part of PD-077. §6.5–6. (PD-017 security review) Live, public display and export show a relation wording only when the event has explicitly opted in (CLAUDE.md invariant: ticket number only by default). Even then, they use only the wording confirmed under PD-037 item 5; an unconfirmed relation or gender never reaches public output. Owner addition (D-24, ADR-0004 §9 item 4): optional paper closure record. AC: given event closure, then the admin can display a printable/copyable record holding only the snapshot hash and the winning ticket numbers (no name, ID, date or other private data), so the draw can be verified later even if the admin phone is lost (D-18). The PD-020 scanner on the record's text reports zero hits.
 - **PD-077** Continuous LAN sync (push on validation, resume from last ack, HMAC index rebroadcast) and LAN-served Live, on the same import path as PD-076. **Blocked by OQ-2.** §6.3, §6.6.
 
 ## Epic V1 — Field validation (Later, Draft)
@@ -591,3 +600,5 @@ Not final. Stories that depend on them may be refined against them but cannot be
 | OQ-25 | ~~`CLAUDE.md` HMAC-key invariant vs D-16?~~ **Resolved by D-20**: invariant amended by the owner. | — | — |
 | OQ-26 | ~~Ground-truth comparison for cards without an MRZ vs aggregates-only?~~ **Resolved by D-22** (option c): keyed fingerprints of the ground truth + per-run key enter the emulator, compared in memory, deleted after the run; residual brute-force risk accepted for the owner's debug bench. | — | — |
 | OQ-27 | The amended `CLAUDE.md` invariant (D-20) dropped "non-exportable after import" and "never in JS" for the HMAC key. Should those words be restored? (Security review recommends it; PD-078 AC4/AC5 already require both.) PO does not edit `CLAUDE.md`. | Owner | Invariant wording only |
+| OQ-28 | Are plural and possessive forms ("Fathers Name", "Father's Name", "Husbands Name") accepted as the same relation label? The current implementation accepts them. | Owner | PD-017 AC1 |
+| OQ-29 | Is ≤ 1 character edit allowed on "Name" in addition to ≤ 1 edit on the keyword (Father/Husband)? The current implementation allows it. | Owner | PD-017 AC1 |
