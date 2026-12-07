@@ -17,4 +17,7 @@ module.exports = Object.freeze({
   DOMAIN_VERSION,
   ...require('./canonicalId'),
   ...require('./dates'),
+  ...require('./majority'),
+  ...require('./dedup'),
+  ...require('./logger'),
 });
