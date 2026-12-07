@@ -1,7 +1,6 @@
 'use strict';
 
 const {
-  normalizeCardDate,
   isLeapYear,
   daysInMonth,
   isValidDate,
@@ -10,30 +9,6 @@ const {
   parseIsoDate,
   toDate,
 } = require('../src');
-
-describe('normalizeCardDate (PD-013)', () => {
-  it.each([[undefined], [null], [19900703], [new Date(0)]])(
-    'rejects non-string %p',
-    input => {
-      expect(normalizeCardDate(input)).toEqual({
-        ok: false,
-        reason: 'not_a_string',
-      });
-    },
-  );
-
-  it('returns frozen results and a plain {y,m,d} only (AC4)', () => {
-    const r = normalizeCardDate('03.07.1990');
-    expect(Object.isFrozen(r)).toBe(true);
-    expect(Object.isFrozen(r.value)).toBe(true);
-    expect(Object.keys(r.value).sort()).toEqual(['d', 'm', 'y']);
-  });
-
-  it('failure results carry a reason code only', () => {
-    const r = normalizeCardDate('31.02.1990');
-    expect(Object.keys(r).sort()).toEqual(['ok', 'reason']);
-  });
-});
 
 describe('calendar helpers', () => {
   it('isLeapYear follows the Gregorian rules', () => {

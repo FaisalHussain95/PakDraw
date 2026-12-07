@@ -15,8 +15,8 @@ const DOMAIN_VERSION = '0.0.1';
 
 module.exports = Object.freeze({
   DOMAIN_VERSION,
-  ...require('./canonicalId'),
   ...require('./dates'),
+  ...require('./idInputMask'),
   ...require('./majority'),
   ...require('./dedup'),
   ...require('./logger'),

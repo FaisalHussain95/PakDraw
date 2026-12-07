@@ -29,8 +29,6 @@
  * the injected `sink`; `formatLogRecord` turns it into one `k=v` line.
  */
 
-const { CANONICAL_ID_REASONS } = require('./canonicalId');
-const { CARD_DATE_REASONS } = require('./dates');
 const { MAJORITY_REASONS } = require('./majority');
 const { DEDUP_REASONS } = require('./dedup');
 
@@ -58,8 +56,6 @@ const LOG_EVENTS = Object.freeze([
 
 const DOMAIN_REASON_CODES = Object.freeze([
   ...new Set([
-    ...Object.values(CANONICAL_ID_REASONS),
-    ...Object.values(CARD_DATE_REASONS),
     ...Object.values(MAJORITY_REASONS),
     ...Object.values(DEDUP_REASONS),
   ]),

@@ -13,8 +13,10 @@ const { createFakeHmacProvider } = require('./helpers/fakeHmacProvider');
 // Fictitious IDs only (D-7).
 const ID = '99999-1234567-1';
 const ID_NO_DASH = '9999912345671';
-const ID_URDU = '۹۹۹۹۹-۱۲۳۴۵۶۷-۱';
-const ID_ARABIC_EN_DASH = '٩٩٩٩٩–١٢٣٤٥٦٧–١';
+const ID_URDU =
+  '\u06f9\u06f9\u06f9\u06f9\u06f9-\u06f1\u06f2\u06f3\u06f4\u06f5\u06f6\u06f7-\u06f1';
+const ID_ARABIC_EN_DASH =
+  '\u0669\u0669\u0669\u0669\u0669\u2013\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u2013\u0661';
 const RECORD = { ticketNumber: 'A01-0001', originDevice: 'A01' };
 
 /** Records every argument the checker passes to the index. */
@@ -42,7 +44,8 @@ function setup() {
 }
 
 /** 13 digits in any accepted script, with or without separators. */
-const ID_LIKE = /[0-9٠-٩۰-۹]{5}\D?[0-9٠-٩۰-۹]{7}\D?[0-9٠-٩۰-۹]/;
+const ID_LIKE =
+  /[0-9\u0660-\u0669\u06f0-\u06f9]{5}\D?[0-9\u0660-\u0669\u06f0-\u06f9]{7}\D?[0-9\u0660-\u0669\u06f0-\u06f9]/;
 
 describe('createDuplicateChecker (PD-019)', () => {
   it('requires an hmacProvider and an index', () => {
@@ -57,14 +60,14 @@ describe('createDuplicateChecker (PD-019)', () => {
   });
 
   describe('AC1: index is queried by reference only', () => {
-    it('passes the canonical ID to the provider and only the ref to the index', async () => {
+    it('passes the raw input to the provider (native normalizes) and only the ref to the index', async () => {
       const { hmacProvider, index, checker } = setup();
       await checker.registerId('event-1', ID_URDU, RECORD);
       await checker.lookupById('event-1', ID_NO_DASH);
 
       expect(hmacProvider.calls).toEqual([
-        ['event-1', ID],
-        ['event-1', ID],
+        ['event-1', ID_URDU],
+        ['event-1', ID_NO_DASH],
       ]);
       expect(index.calls.map(c => c[0])).toEqual(['insertIfAbsent', 'get']);
       for (const [, eventId, ref, record] of index.calls) {
@@ -74,7 +77,7 @@ describe('createDuplicateChecker (PD-019)', () => {
       }
     });
 
-    it('the ref format is base64url without padding, 43 chars (ADR-0001 §4.4)', async () => {
+    it('the ref format is base64url without padding, 43 chars (ADR-0001 \u00a74.4)', async () => {
       const { hmacProvider } = setup();
       const ref = await hmacProvider('event-1', ID);
       expect(ref).toHaveLength(43);
@@ -183,27 +186,55 @@ describe('createDuplicateChecker (PD-019)', () => {
 
   describe('errors fail closed with a code, never a value', () => {
     it.each([
-      ['12 digits', '999991234567', 'wrong_length'],
-      ['letter', '99999-1234567-A', 'invalid_character'],
-      ['misplaced separator', '9999-91234567-1', 'misplaced_separator'],
-      ['empty', '  ', 'empty'],
-      ['not a string', 9999912345671, 'not_a_string'],
+      ['not a string', 9999912345671],
+      ['empty', ''],
+      ['over 64 UTF-16 units', `${ID}${' '.repeat(50)}`],
     ])(
-      'non-canonical input (%s) -> %s, provider not called',
-      async (_l, input, code) => {
+      'input refused before the provider (%s) -> invalid_id',
+      async (_l, input) => {
         const { hmacProvider, index, checker } = setup();
         expect(await checker.lookupById('event-1', input)).toEqual({
           status: 'error',
-          reasonCode: code,
+          reasonCode: 'invalid_id',
         });
         expect(await checker.registerId('event-1', input, RECORD)).toEqual({
           status: 'error',
-          reasonCode: code,
+          reasonCode: 'invalid_id',
         });
         expect(hmacProvider.calls).toEqual([]);
         expect(index.calls).toEqual([]);
       },
     );
+
+    it.each([['E_INVALID_ID'], ['E_NOT_CANONICAL']])(
+      'native rejection %s -> invalid_id, index untouched',
+      async code => {
+        const index = spyIndex();
+        const checker = createDuplicateChecker({
+          hmacProvider: async () => {
+            const err = new Error(code);
+            err.code = code;
+            throw err;
+          },
+          index,
+        });
+        expect(await checker.lookupById('event-1', '999991234567')).toEqual({
+          status: 'error',
+          reasonCode: 'invalid_id',
+        });
+        expect(index.calls).toEqual([]);
+      },
+    );
+
+    it('the fake provider rejects 12 digits and letters like native', async () => {
+      const { index, checker } = setup();
+      for (const input of ['999991234567', '99999-1234567-A']) {
+        expect((await checker.lookupById('event-1', input)).reasonCode).toBe(
+          'invalid_id',
+        );
+      }
+      expect(index.calls).toEqual([]);
+    });
 
     it.each([[''], [undefined], [42]])('invalid event id %p', async eventId => {
       const { hmacProvider, checker } = setup();

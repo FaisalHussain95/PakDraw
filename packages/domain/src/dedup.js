@@ -9,9 +9,17 @@
  * Two entry points:
  *  - lookupByRef(eventId, ref): scanner path. Native already computed `ref`
  *    with the Keystore key and sent it in `onIdStable` / `onResult`.
- *  - lookupById(eventId, rawId): manual entry / edited ID. The ID is
- *    normalized (PD-011) and handed to the injected `hmacProvider`; only the
- *    returned `ref` touches the index.
+ *  - lookupById(eventId, idInput): manual entry / edited ID. The raw typed
+ *    string is handed to the injected `hmacProvider`. JS does NOT normalize
+ *    it: normalization (PD-011) runs only in Kotlin (owner decision, option
+ *    A). Only the returned `ref` touches the index.
+ *
+ * hmacProvider(eventId, idInput) -> Promise<ref>
+ *    App: native PakScanner normalizes `idInput` (any digit script, dash
+ *    variant) and returns base64url HMAC-SHA256(K_event, "PDv1|" + canonical).
+ *    It rejects with `code` 'E_INVALID_ID' (or 'E_NOT_CANONICAL') when the
+ *    input cannot be normalized; any other rejection is 'hmac_failed'.
+ *    CI: deterministic fake (test/helpers/fakeHmacProvider.js).
  *
  * The index never sees the ID: every key is checked against the ref format
  * (base64url, no padding, 43 chars), which a canonical ID cannot match.
@@ -27,12 +35,17 @@
  * on a UNIQUE(event_id, ref) index, then SELECT on conflict).
  */
 
-const { normalizeCanonicalId } = require('./canonicalId');
-
 /** ADR-0001 §4.4: base64url(HMAC-SHA256) without padding = 43 chars. */
 const HMAC_REF_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 /** ADR-0001 §4.4: HMAC input is HMAC_MESSAGE_PREFIX + canonical ID. */
 const HMAC_MESSAGE_PREFIX = 'PDv1|';
+/** Same cap as the Kotlin normalizer (test-vectors/canonical-id.json). */
+const MAX_ID_INPUT_LENGTH = 64;
+/** Native rejection codes meaning "this input is not a valid ID". */
+const INVALID_ID_ERROR_CODES = Object.freeze([
+  'E_INVALID_ID',
+  'E_NOT_CANONICAL',
+]);
 
 const DEDUP_STATUS = Object.freeze({
   NEW: 'new',
@@ -45,9 +58,9 @@ const DEDUP_REASONS = Object.freeze({
   INVALID_EVENT: 'invalid_event',
   INVALID_REF: 'invalid_ref',
   INVALID_RECORD: 'invalid_record',
+  INVALID_ID: 'invalid_id',
   HMAC_FAILED: 'hmac_failed',
   INDEX_FAILED: 'index_failed',
-  // plus every CANONICAL_ID_REASONS code for lookupById
 });
 
 const isRef = ref => typeof ref === 'string' && HMAC_REF_PATTERN.test(ref);
@@ -98,7 +111,7 @@ function createMemoryReferenceIndex() {
 }
 
 /**
- * @param {{ hmacProvider: (eventId: string, canonicalId: string) => Promise<string>|string,
+ * @param {{ hmacProvider: (eventId: string, idInput: string) => Promise<string>|string,
  *           index: object }} deps
  */
 function createDuplicateChecker(deps) {
@@ -137,20 +150,26 @@ function createDuplicateChecker(deps) {
     });
   }
 
-  /** Normalizes, asks the provider for the ref, then returns { ref } or error. */
-  async function referenceFor(eventId, rawId) {
+  /** Asks the provider (native) for the ref of a raw input: { ref } or error. */
+  async function referenceFor(eventId, idInput) {
     if (!isEventId(eventId)) {
       return error(DEDUP_REASONS.INVALID_EVENT);
     }
-    const normalized = normalizeCanonicalId(rawId);
-    if (!normalized.ok) {
-      return error(normalized.reason);
+    if (
+      typeof idInput !== 'string' ||
+      idInput.length === 0 ||
+      idInput.length > MAX_ID_INPUT_LENGTH
+    ) {
+      return error(DEDUP_REASONS.INVALID_ID);
     }
     let ref;
     try {
-      ref = await hmacProvider(eventId, normalized.value);
+      ref = await hmacProvider(eventId, idInput);
     } catch (e) {
-      return error(DEDUP_REASONS.HMAC_FAILED);
+      const invalid = e && INVALID_ID_ERROR_CODES.includes(e.code);
+      return error(
+        invalid ? DEDUP_REASONS.INVALID_ID : DEDUP_REASONS.HMAC_FAILED,
+      );
     }
     if (!isRef(ref)) {
       // Guards against a provider returning hex, a raw value or the ID.
@@ -159,8 +178,8 @@ function createDuplicateChecker(deps) {
     return { ref };
   }
 
-  async function lookupById(eventId, rawId) {
-    const r = await referenceFor(eventId, rawId);
+  async function lookupById(eventId, idInput) {
+    const r = await referenceFor(eventId, idInput);
     return r.ref ? lookupByRef(eventId, r.ref) : r;
   }
 
@@ -195,8 +214,8 @@ function createDuplicateChecker(deps) {
     });
   }
 
-  async function registerId(eventId, rawId, recordInput) {
-    const r = await referenceFor(eventId, rawId);
+  async function registerId(eventId, idInput, recordInput) {
+    const r = await referenceFor(eventId, idInput);
     return r.ref ? registerRef(eventId, r.ref, recordInput) : r;
   }
 
@@ -206,6 +225,8 @@ function createDuplicateChecker(deps) {
 module.exports = {
   HMAC_REF_PATTERN,
   HMAC_MESSAGE_PREFIX,
+  MAX_ID_INPUT_LENGTH,
+  INVALID_ID_ERROR_CODES,
   DEDUP_STATUS,
   DEDUP_REASONS,
   isHmacRef: isRef,

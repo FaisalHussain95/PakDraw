@@ -19,6 +19,8 @@
  * - The person is of age on R iff R >= their N-th birthday. A 29 Feb birthday
  *   in a non-leap target year falls on 28 Feb ('feb28') or 1 Mar ('mar1').
  * - The result carries the birth year only, never the full DOB (AC4).
+ * - Input dates are ISO 'YYYY-MM-DD' (the confirmed DOB, already normalized
+ *   by native, ADR-0001 §4.2) or `{y,m,d}`. JS does not parse card dates.
  */
 
 const { toDate, compareDates, isLeapYear } = require('./dates');
