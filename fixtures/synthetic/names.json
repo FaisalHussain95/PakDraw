@@ -1,0 +1,196 @@
+{
+  "fictitious": true,
+  "note": "Building blocks for fictitious holders. Combinations are random. Localities are invented.",
+  "givenNamesMale": [
+    {
+      "latin": "Ahmed",
+      "urdu": "احمد"
+    },
+    {
+      "latin": "Bilal",
+      "urdu": "بلال"
+    },
+    {
+      "latin": "Usman",
+      "urdu": "عثمان"
+    },
+    {
+      "latin": "Hamza",
+      "urdu": "حمزہ"
+    },
+    {
+      "latin": "Imran",
+      "urdu": "عمران"
+    },
+    {
+      "latin": "Kamran",
+      "urdu": "کامران"
+    },
+    {
+      "latin": "Faraz",
+      "urdu": "فراز"
+    },
+    {
+      "latin": "Zubair",
+      "urdu": "زبیر"
+    },
+    {
+      "latin": "Tariq",
+      "urdu": "طارق"
+    },
+    {
+      "latin": "Shahid",
+      "urdu": "شاہد"
+    },
+    {
+      "latin": "Naveed",
+      "urdu": "نوید"
+    },
+    {
+      "latin": "Adnan",
+      "urdu": "عدنان"
+    },
+    {
+      "latin": "Waqas",
+      "urdu": "وقاص"
+    },
+    {
+      "latin": "Junaid",
+      "urdu": "جنید"
+    },
+    {
+      "latin": "Sohail",
+      "urdu": "سہیل"
+    },
+    {
+      "latin": "Danish",
+      "urdu": "دانش"
+    }
+  ],
+  "givenNamesFemale": [
+    {
+      "latin": "Ayesha",
+      "urdu": "عائشہ"
+    },
+    {
+      "latin": "Fatima",
+      "urdu": "فاطمہ"
+    },
+    {
+      "latin": "Sana",
+      "urdu": "ثنا"
+    },
+    {
+      "latin": "Hina",
+      "urdu": "حنا"
+    },
+    {
+      "latin": "Mehwish",
+      "urdu": "مہوش"
+    },
+    {
+      "latin": "Rabia",
+      "urdu": "رابعہ"
+    },
+    {
+      "latin": "Saima",
+      "urdu": "صائمہ"
+    },
+    {
+      "latin": "Nadia",
+      "urdu": "نادیہ"
+    },
+    {
+      "latin": "Zainab",
+      "urdu": "زینب"
+    },
+    {
+      "latin": "Iqra",
+      "urdu": "اقرا"
+    },
+    {
+      "latin": "Kiran",
+      "urdu": "کرن"
+    },
+    {
+      "latin": "Sadia",
+      "urdu": "سعدیہ"
+    }
+  ],
+  "surnames": [
+    {
+      "latin": "Khan",
+      "urdu": "خان"
+    },
+    {
+      "latin": "Malik",
+      "urdu": "ملک"
+    },
+    {
+      "latin": "Qureshi",
+      "urdu": "قریشی"
+    },
+    {
+      "latin": "Siddiqui",
+      "urdu": "صدیقی"
+    },
+    {
+      "latin": "Chaudhry",
+      "urdu": "چوہدری"
+    },
+    {
+      "latin": "Abbasi",
+      "urdu": "عباسی"
+    },
+    {
+      "latin": "Raza",
+      "urdu": "رضا"
+    },
+    {
+      "latin": "Shah",
+      "urdu": "شاہ"
+    },
+    {
+      "latin": "Mirza",
+      "urdu": "مرزا"
+    },
+    {
+      "latin": "Baig",
+      "urdu": "بیگ"
+    },
+    {
+      "latin": "Javed",
+      "urdu": "جاوید"
+    },
+    {
+      "latin": "Akhtar",
+      "urdu": "اختر"
+    }
+  ],
+  "localities": [
+    {
+      "latin": "Farzi Nagar",
+      "urdu": "فرضی نگر"
+    },
+    {
+      "latin": "Naqli Pura",
+      "urdu": "نقلی پورہ"
+    },
+    {
+      "latin": "Misali Town",
+      "urdu": "مثالی ٹاؤن"
+    },
+    {
+      "latin": "Khayalabad",
+      "urdu": "خیال آباد"
+    },
+    {
+      "latin": "Sitara Nagar",
+      "urdu": "ستارہ نگر"
+    },
+    {
+      "latin": "Farzi Shehar",
+      "urdu": "فرضی شہر"
+    }
+  ]
+}

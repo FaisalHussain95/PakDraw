@@ -1,0 +1,2418 @@
+{
+  "fictitious": true,
+  "schemaVersion": 1,
+  "fixtures": [
+    {
+      "id": "back-cnic-1317473",
+      "fictitious": true,
+      "kind": "back",
+      "family": "cnic",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-urdu-only",
+        "no-mrz"
+      ],
+      "pairsWithFront": "front-cnic-001-father-dashes",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-1317473-5",
+          "box": [719, 20, 911, 48],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "750917537374",
+          "box": [636, 294, 777, 319],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "موجودہ پتہ",
+          "box": [513, 62, 665, 89],
+          "role": "label:presentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۳۲۶ گلی ۱۷ مثالی ٹاؤن",
+          "box": [119, 98, 583, 127],
+          "role": "address:urdu"
+        },
+        {
+          "text": "مستقل پتہ",
+          "box": [517, 143, 649, 175],
+          "role": "label:permanentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۸۶ مثالی ٹاؤن",
+          "box": [113, 175, 459, 208],
+          "role": "address:urdu"
+        },
+        {
+          "text": "یہ کارڈ اگر کہیں ملے تو قریبی لیٹر بکس میں ڈال دیں",
+          "box": [54, 516, 752, 544],
+          "role": "notice:lostCardUrdu"
+        }
+      ],
+      "truth": {
+        "family": "cnic",
+        "identityNumber": "99999-1317473-5",
+        "name": "Junaid Shah",
+        "nameUrdu": "جنید شاہ",
+        "givenNames": "Junaid",
+        "surname": "Shah",
+        "relationType": "father",
+        "relationName": "Usman Shah",
+        "relationNameUrdu": "عثمان شاہ",
+        "gender": "M",
+        "countryOfStay": "Pakistan",
+        "dateOfBirth": "1997-05-09",
+        "dateOfIssue": "2023-03-03",
+        "dateOfExpiry": "2033-03-03",
+        "documentNumber": null
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-1317473-5"
+          ]
+        },
+        "mrzPresent": false,
+        "neverReturned": [
+          "750917537374"
+        ]
+      }
+    },
+    {
+      "id": "back-cnic-9549116",
+      "fictitious": true,
+      "kind": "back",
+      "family": "cnic",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-urdu-only",
+        "no-mrz"
+      ],
+      "pairsWithFront": "front-cnic-002-husband-dashes",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-9549116-6",
+          "box": [712, 24, 909, 51],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "304528166625",
+          "box": [632, 301, 778, 322],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "موجودہ پتہ",
+          "box": [516, 75, 669, 102],
+          "role": "label:presentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۲۳۲ گلی ۳۴ مثالی ٹاؤن",
+          "box": [114, 110, 578, 145],
+          "role": "address:urdu"
+        },
+        {
+          "text": "مستقل پتہ",
+          "box": [513, 154, 645, 185],
+          "role": "label:permanentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۱۶۷ مثالی ٹاؤن",
+          "box": [117, 184, 480, 213],
+          "role": "address:urdu"
+        },
+        {
+          "text": "یہ کارڈ اگر کہیں ملے تو قریبی لیٹر بکس میں ڈال دیں",
+          "box": [53, 522, 753, 552],
+          "role": "notice:lostCardUrdu"
+        }
+      ],
+      "truth": {
+        "family": "cnic",
+        "identityNumber": "99999-9549116-6",
+        "name": "Kiran Raza",
+        "nameUrdu": "کرن رضا",
+        "givenNames": "Kiran",
+        "surname": "Raza",
+        "relationType": "husband",
+        "relationName": "Sohail Khan",
+        "relationNameUrdu": "سہیل خان",
+        "gender": "F",
+        "countryOfStay": "Pakistan",
+        "dateOfBirth": "1999-09-07",
+        "dateOfIssue": "2020-04-27",
+        "dateOfExpiry": "2030-04-27",
+        "documentNumber": null
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-9549116-6"
+          ]
+        },
+        "mrzPresent": false,
+        "neverReturned": [
+          "304528166625"
+        ]
+      }
+    },
+    {
+      "id": "back-cnic-6771240",
+      "fictitious": true,
+      "kind": "back",
+      "family": "cnic",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-urdu-only",
+        "no-mrz"
+      ],
+      "pairsWithFront": "front-cnic-003-father-no-dashes",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-6771240-8",
+          "box": [713, 34, 908, 59],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "201626676649",
+          "box": [635, 306, 782, 325],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "موجودہ پتہ",
+          "box": [509, 80, 657, 113],
+          "role": "label:presentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۲۴۴ گلی ۱ خیال آباد",
+          "box": [114, 110, 551, 141],
+          "role": "address:urdu"
+        },
+        {
+          "text": "مستقل پتہ",
+          "box": [509, 160, 647, 188],
+          "role": "label:permanentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۳۸۶ خیال آباد",
+          "box": [112, 188, 456, 219],
+          "role": "address:urdu"
+        },
+        {
+          "text": "یہ کارڈ اگر کہیں ملے تو قریبی لیٹر بکس میں ڈال دیں",
+          "box": [49, 530, 750, 560],
+          "role": "notice:lostCardUrdu"
+        }
+      ],
+      "truth": {
+        "family": "cnic",
+        "identityNumber": "99999-6771240-8",
+        "name": "Saima Qureshi",
+        "nameUrdu": "صائمہ قریشی",
+        "givenNames": "Saima",
+        "surname": "Qureshi",
+        "relationType": "father",
+        "relationName": "Ahmed Qureshi",
+        "relationNameUrdu": "احمد قریشی",
+        "gender": "F",
+        "countryOfStay": "Pakistan",
+        "dateOfBirth": "1983-09-08",
+        "dateOfIssue": "2024-12-24",
+        "dateOfExpiry": "2034-12-24",
+        "documentNumber": null
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-6771240-8"
+          ]
+        },
+        "mrzPresent": false,
+        "neverReturned": [
+          "201626676649"
+        ]
+      }
+    },
+    {
+      "id": "back-cnic-8079139",
+      "fictitious": true,
+      "kind": "back",
+      "family": "cnic",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-urdu-only",
+        "no-mrz"
+      ],
+      "pairsWithFront": "front-cnic-004-husband-no-dashes",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-8079139-2",
+          "box": [714, 18, 906, 46],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "161423592599",
+          "box": [635, 295, 776, 315],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "موجودہ پتہ",
+          "box": [510, 64, 662, 94],
+          "role": "label:presentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۷۹ گلی ۴۰ نقلی پورہ",
+          "box": [111, 95, 545, 128],
+          "role": "address:urdu"
+        },
+        {
+          "text": "مستقل پتہ",
+          "box": [514, 143, 652, 171],
+          "role": "label:permanentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۵۳ نقلی پورہ",
+          "box": [111, 180, 439, 211],
+          "role": "address:urdu"
+        },
+        {
+          "text": "یہ کارڈ اگر کہیں ملے تو قریبی لیٹر بکس میں ڈال دیں",
+          "box": [52, 512, 755, 542],
+          "role": "notice:lostCardUrdu"
+        }
+      ],
+      "truth": {
+        "family": "cnic",
+        "identityNumber": "99999-8079139-2",
+        "name": "Fatima Raza",
+        "nameUrdu": "فاطمہ رضا",
+        "givenNames": "Fatima",
+        "surname": "Raza",
+        "relationType": "husband",
+        "relationName": "Ahmed Shah",
+        "relationNameUrdu": "احمد شاہ",
+        "gender": "F",
+        "countryOfStay": "Pakistan",
+        "dateOfBirth": "1987-11-20",
+        "dateOfIssue": "2019-12-16",
+        "dateOfExpiry": "2029-12-16",
+        "documentNumber": null
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-8079139-2"
+          ]
+        },
+        "mrzPresent": false,
+        "neverReturned": [
+          "161423592599"
+        ]
+      }
+    },
+    {
+      "id": "back-cnic-1736301",
+      "fictitious": true,
+      "kind": "back",
+      "family": "cnic",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-urdu-only",
+        "no-mrz"
+      ],
+      "pairsWithFront": "front-cnic-005-father-urdu-digits",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-1736301-6",
+          "box": [707, 26, 899, 49],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "584635742213",
+          "box": [632, 306, 778, 328],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "موجودہ پتہ",
+          "box": [510, 73, 663, 105],
+          "role": "label:presentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۳۵۶ گلی ۱۸ خیال آباد",
+          "box": [113, 107, 565, 136],
+          "role": "address:urdu"
+        },
+        {
+          "text": "مستقل پتہ",
+          "box": [508, 150, 640, 182],
+          "role": "label:permanentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۲۴۴ خیال آباد",
+          "box": [113, 188, 456, 221],
+          "role": "address:urdu"
+        },
+        {
+          "text": "یہ کارڈ اگر کہیں ملے تو قریبی لیٹر بکس میں ڈال دیں",
+          "box": [47, 526, 749, 556],
+          "role": "notice:lostCardUrdu"
+        }
+      ],
+      "truth": {
+        "family": "cnic",
+        "identityNumber": "99999-1736301-6",
+        "name": "Ayesha Chaudhry",
+        "nameUrdu": "عائشہ چوہدری",
+        "givenNames": "Ayesha",
+        "surname": "Chaudhry",
+        "relationType": "father",
+        "relationName": "Waqas Chaudhry",
+        "relationNameUrdu": "وقاص چوہدری",
+        "gender": "F",
+        "countryOfStay": "Pakistan",
+        "dateOfBirth": "1975-09-21",
+        "dateOfIssue": "2022-01-02",
+        "dateOfExpiry": "2032-01-02",
+        "documentNumber": null
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-1736301-6"
+          ]
+        },
+        "mrzPresent": false,
+        "neverReturned": [
+          "584635742213"
+        ]
+      }
+    },
+    {
+      "id": "back-cnic-0462007",
+      "fictitious": true,
+      "kind": "back",
+      "family": "cnic",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-urdu-only",
+        "no-mrz"
+      ],
+      "pairsWithFront": "front-cnic-006-husband-urdu-digits",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-0462007-8",
+          "box": [729, 18, 923, 44],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "590639583564",
+          "box": [650, 295, 797, 318],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "موجودہ پتہ",
+          "box": [530, 69, 677, 97],
+          "role": "label:presentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۲۳۹ گلی ۱۲ مثالی ٹاؤن",
+          "box": [126, 101, 594, 131],
+          "role": "address:urdu"
+        },
+        {
+          "text": "مستقل پتہ",
+          "box": [530, 146, 664, 176],
+          "role": "label:permanentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۲۳۰ مثالی ٹاؤن",
+          "box": [126, 183, 483, 213],
+          "role": "address:urdu"
+        },
+        {
+          "text": "یہ کارڈ اگر کہیں ملے تو قریبی لیٹر بکس میں ڈال دیں",
+          "box": [69, 516, 769, 548],
+          "role": "notice:lostCardUrdu"
+        }
+      ],
+      "truth": {
+        "family": "cnic",
+        "identityNumber": "99999-0462007-8",
+        "name": "Saima Ayesha Qureshi",
+        "nameUrdu": "صائمہ عائشہ قریشی",
+        "givenNames": "Saima Ayesha",
+        "surname": "Qureshi",
+        "relationType": "husband",
+        "relationName": "Zubair Malik",
+        "relationNameUrdu": "زبیر ملک",
+        "gender": "F",
+        "countryOfStay": "Pakistan",
+        "dateOfBirth": "1958-07-12",
+        "dateOfIssue": "2023-01-18",
+        "dateOfExpiry": "2033-01-18",
+        "documentNumber": null
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-0462007-8"
+          ]
+        },
+        "mrzPresent": false,
+        "neverReturned": [
+          "590639583564"
+        ]
+      }
+    },
+    {
+      "id": "back-cnic-7697032",
+      "fictitious": true,
+      "kind": "back",
+      "family": "cnic",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-urdu-only",
+        "no-mrz"
+      ],
+      "pairsWithFront": "front-cnic-007-father-arabic-digits",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-7697032-6",
+          "box": [730, 29, 923, 58],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "805417935302",
+          "box": [646, 308, 791, 332],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "موجودہ پتہ",
+          "box": [525, 78, 676, 108],
+          "role": "label:presentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۲۰۲ گلی ۳۷ فرضی نگر",
+          "box": [128, 107, 562, 140],
+          "role": "address:urdu"
+        },
+        {
+          "text": "مستقل پتہ",
+          "box": [528, 157, 662, 187],
+          "role": "label:permanentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۳۰۸ فرضی نگر",
+          "box": [126, 189, 459, 220],
+          "role": "address:urdu"
+        },
+        {
+          "text": "یہ کارڈ اگر کہیں ملے تو قریبی لیٹر بکس میں ڈال دیں",
+          "box": [68, 527, 769, 558],
+          "role": "notice:lostCardUrdu"
+        }
+      ],
+      "truth": {
+        "family": "cnic",
+        "identityNumber": "99999-7697032-6",
+        "name": "Sana Akhtar",
+        "nameUrdu": "ثنا اختر",
+        "givenNames": "Sana",
+        "surname": "Akhtar",
+        "relationType": "father",
+        "relationName": "Adnan Akhtar",
+        "relationNameUrdu": "عدنان اختر",
+        "gender": "F",
+        "countryOfStay": "Pakistan",
+        "dateOfBirth": "1980-05-26",
+        "dateOfIssue": "2015-06-07",
+        "dateOfExpiry": "2025-06-07",
+        "documentNumber": null
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-7697032-6"
+          ]
+        },
+        "mrzPresent": false,
+        "neverReturned": [
+          "805417935302"
+        ]
+      }
+    },
+    {
+      "id": "back-cnic-5102918",
+      "fictitious": true,
+      "kind": "back",
+      "family": "cnic",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-urdu-only",
+        "no-mrz"
+      ],
+      "pairsWithFront": "front-cnic-008-husband-arabic-digits",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-5102918-2",
+          "box": [716, 20, 913, 47],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "493504211224",
+          "box": [636, 298, 783, 319],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "موجودہ پتہ",
+          "box": [516, 70, 669, 97],
+          "role": "label:presentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۱۴۸ گلی ۳ فرضی شہر",
+          "box": [121, 102, 542, 135],
+          "role": "address:urdu"
+        },
+        {
+          "text": "مستقل پتہ",
+          "box": [516, 147, 650, 176],
+          "role": "label:permanentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۳۹۲ فرضی شہر",
+          "box": [119, 184, 447, 216],
+          "role": "address:urdu"
+        },
+        {
+          "text": "یہ کارڈ اگر کہیں ملے تو قریبی لیٹر بکس میں ڈال دیں",
+          "box": [61, 517, 764, 548],
+          "role": "notice:lostCardUrdu"
+        }
+      ],
+      "truth": {
+        "family": "cnic",
+        "identityNumber": "99999-5102918-2",
+        "name": "Kiran Siddiqui",
+        "nameUrdu": "کرن صدیقی",
+        "givenNames": "Kiran",
+        "surname": "Siddiqui",
+        "relationType": "husband",
+        "relationName": "Junaid Baig",
+        "relationNameUrdu": "جنید بیگ",
+        "gender": "F",
+        "countryOfStay": "Pakistan",
+        "dateOfBirth": "1981-07-04",
+        "dateOfIssue": "2020-01-02",
+        "dateOfExpiry": "2030-01-02",
+        "documentNumber": null
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-5102918-2"
+          ]
+        },
+        "mrzPresent": false,
+        "neverReturned": [
+          "493504211224"
+        ]
+      }
+    },
+    {
+      "id": "back-cnic-0334609",
+      "fictitious": true,
+      "kind": "back",
+      "family": "cnic",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-urdu-only",
+        "no-mrz"
+      ],
+      "pairsWithFront": "front-cnic-009-father-en-dash",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-0334609-3",
+          "box": [722, 20, 919, 45],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "538204718304",
+          "box": [643, 296, 787, 317],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "موجودہ پتہ",
+          "box": [525, 62, 678, 92],
+          "role": "label:presentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۷۸ گلی ۲۱ فرضی شہر",
+          "box": [125, 100, 546, 130],
+          "role": "address:urdu"
+        },
+        {
+          "text": "مستقل پتہ",
+          "box": [524, 146, 656, 174],
+          "role": "label:permanentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۱۹۴ فرضی شہر",
+          "box": [123, 179, 453, 210],
+          "role": "address:urdu"
+        },
+        {
+          "text": "یہ کارڈ اگر کہیں ملے تو قریبی لیٹر بکس میں ڈال دیں",
+          "box": [63, 510, 761, 538],
+          "role": "notice:lostCardUrdu"
+        }
+      ],
+      "truth": {
+        "family": "cnic",
+        "identityNumber": "99999-0334609-3",
+        "name": "Zubair Faraz Malik",
+        "nameUrdu": "زبیر فراز ملک",
+        "givenNames": "Zubair Faraz",
+        "surname": "Malik",
+        "relationType": "father",
+        "relationName": "Zubair Malik",
+        "relationNameUrdu": "زبیر ملک",
+        "gender": "M",
+        "countryOfStay": "Pakistan",
+        "dateOfBirth": "1992-10-26",
+        "dateOfIssue": "2020-04-06",
+        "dateOfExpiry": "2030-04-06",
+        "documentNumber": null
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-0334609-3"
+          ]
+        },
+        "mrzPresent": false,
+        "neverReturned": [
+          "538204718304"
+        ]
+      }
+    },
+    {
+      "id": "back-cnic-9009790",
+      "fictitious": true,
+      "kind": "back",
+      "family": "cnic",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-urdu-only",
+        "no-mrz"
+      ],
+      "pairsWithFront": "front-cnic-010-husband-en-dash",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-9009790-6",
+          "box": [728, 24, 921, 53],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "552982331576",
+          "box": [648, 300, 793, 323],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "موجودہ پتہ",
+          "box": [532, 65, 683, 96],
+          "role": "label:presentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۴۵ گلی ۳۳ فرضی نگر",
+          "box": [131, 98, 548, 130],
+          "role": "address:urdu"
+        },
+        {
+          "text": "مستقل پتہ",
+          "box": [526, 145, 662, 174],
+          "role": "label:permanentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۷۴ فرضی نگر",
+          "box": [130, 182, 443, 213],
+          "role": "address:urdu"
+        },
+        {
+          "text": "یہ کارڈ اگر کہیں ملے تو قریبی لیٹر بکس میں ڈال دیں",
+          "box": [71, 514, 771, 547],
+          "role": "notice:lostCardUrdu"
+        }
+      ],
+      "truth": {
+        "family": "cnic",
+        "identityNumber": "99999-9009790-6",
+        "name": "Zainab Khan",
+        "nameUrdu": "زینب خان",
+        "givenNames": "Zainab",
+        "surname": "Khan",
+        "relationType": "husband",
+        "relationName": "Bilal Chaudhry",
+        "relationNameUrdu": "بلال چوہدری",
+        "gender": "F",
+        "countryOfStay": "Pakistan",
+        "dateOfBirth": "1989-02-04",
+        "dateOfIssue": "2015-10-10",
+        "dateOfExpiry": "2025-10-10",
+        "documentNumber": null
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-9009790-6"
+          ]
+        },
+        "mrzPresent": false,
+        "neverReturned": [
+          "552982331576"
+        ]
+      }
+    },
+    {
+      "id": "back-cnic-6023431",
+      "fictitious": true,
+      "kind": "back",
+      "family": "cnic",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-urdu-only",
+        "no-mrz"
+      ],
+      "pairsWithFront": "front-cnic-011-father-spaces",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-6023431-6",
+          "box": [727, 32, 924, 59],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "334132851764",
+          "box": [652, 309, 799, 332],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "موجودہ پتہ",
+          "box": [533, 75, 685, 104],
+          "role": "label:presentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۲۱۴ گلی ۳۴ ستارہ نگر",
+          "box": [131, 112, 584, 147],
+          "role": "address:urdu"
+        },
+        {
+          "text": "مستقل پتہ",
+          "box": [527, 159, 661, 192],
+          "role": "label:permanentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۲۶۸ ستارہ نگر",
+          "box": [127, 192, 473, 225],
+          "role": "address:urdu"
+        },
+        {
+          "text": "یہ کارڈ اگر کہیں ملے تو قریبی لیٹر بکس میں ڈال دیں",
+          "box": [73, 523, 771, 556],
+          "role": "notice:lostCardUrdu"
+        }
+      ],
+      "truth": {
+        "family": "cnic",
+        "identityNumber": "99999-6023431-6",
+        "name": "Sana Qureshi",
+        "nameUrdu": "ثنا قریشی",
+        "givenNames": "Sana",
+        "surname": "Qureshi",
+        "relationType": "father",
+        "relationName": "Kamran Qureshi",
+        "relationNameUrdu": "کامران قریشی",
+        "gender": "F",
+        "countryOfStay": "Pakistan",
+        "dateOfBirth": "1996-07-06",
+        "dateOfIssue": "2023-09-04",
+        "dateOfExpiry": "2033-09-04",
+        "documentNumber": null
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-6023431-6"
+          ]
+        },
+        "mrzPresent": false,
+        "neverReturned": [
+          "334132851764"
+        ]
+      }
+    },
+    {
+      "id": "back-cnic-2918103",
+      "fictitious": true,
+      "kind": "back",
+      "family": "cnic",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-urdu-only",
+        "no-mrz"
+      ],
+      "pairsWithFront": "front-cnic-012-husband-spaces",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-2918103-6",
+          "box": [725, 18, 923, 44],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "352693184743",
+          "box": [647, 295, 790, 320],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "موجودہ پتہ",
+          "box": [522, 62, 675, 91],
+          "role": "label:presentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۲۴۰ گلی ۲۶ خیال آباد",
+          "box": [124, 100, 577, 129],
+          "role": "address:urdu"
+        },
+        {
+          "text": "مستقل پتہ",
+          "box": [527, 145, 661, 174],
+          "role": "label:permanentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۳۵۶ خیال آباد",
+          "box": [124, 179, 472, 214],
+          "role": "address:urdu"
+        },
+        {
+          "text": "یہ کارڈ اگر کہیں ملے تو قریبی لیٹر بکس میں ڈال دیں",
+          "box": [66, 518, 765, 545],
+          "role": "notice:lostCardUrdu"
+        }
+      ],
+      "truth": {
+        "family": "cnic",
+        "identityNumber": "99999-2918103-6",
+        "name": "Kiran Abbasi",
+        "nameUrdu": "کرن عباسی",
+        "givenNames": "Kiran",
+        "surname": "Abbasi",
+        "relationType": "husband",
+        "relationName": "Kamran Chaudhry",
+        "relationNameUrdu": "کامران چوہدری",
+        "gender": "F",
+        "countryOfStay": "Pakistan",
+        "dateOfBirth": "1988-06-09",
+        "dateOfIssue": "2023-01-18",
+        "dateOfExpiry": "2033-01-18",
+        "documentNumber": null
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-2918103-6"
+          ]
+        },
+        "mrzPresent": false,
+        "neverReturned": [
+          "352693184743"
+        ]
+      }
+    },
+    {
+      "id": "back-nicop-1353016",
+      "fictitious": true,
+      "kind": "back",
+      "family": "nicop",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-latin",
+        "mrz-td1"
+      ],
+      "pairsWithFront": "front-nicop-013-father-dashes",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-1353016-0",
+          "box": [728, 31, 920, 59],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "633416599677",
+          "box": [647, 304, 790, 329],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "Present Address",
+          "box": [48, 75, 184, 92],
+          "role": "label:presentAddress"
+        },
+        {
+          "text": "House No. 309, Street 36, Khayalabad",
+          "box": [48, 102, 477, 125],
+          "role": "address:latin"
+        },
+        {
+          "text": "Permanent Address",
+          "box": [49, 150, 204, 169],
+          "role": "label:permanentAddress"
+        },
+        {
+          "text": "House No. 165, Khayalabad",
+          "box": [50, 167, 352, 191],
+          "role": "address:latin"
+        },
+        {
+          "text": "I<PAKPQ097812089999913530160<<",
+          "box": [39, 480, 972, 519],
+          "role": "mrz:line1"
+        },
+        {
+          "text": "7402175F3011238PAK<<<<<<<<<<<8",
+          "box": [35, 522, 964, 560],
+          "role": "mrz:line2"
+        },
+        {
+          "text": "SHAH<<MEHWISH<<<<<<<<<<<<<<<<<",
+          "box": [38, 566, 967, 600],
+          "role": "mrz:line3"
+        }
+      ],
+      "mrz": [
+        "I<PAKPQ097812089999913530160<<",
+        "7402175F3011238PAK<<<<<<<<<<<8",
+        "SHAH<<MEHWISH<<<<<<<<<<<<<<<<<"
+      ],
+      "truth": {
+        "family": "nicop",
+        "identityNumber": "99999-1353016-0",
+        "name": "Mehwish Shah",
+        "nameUrdu": "مہوش شاہ",
+        "givenNames": "Mehwish",
+        "surname": "Shah",
+        "relationType": "father",
+        "relationName": "Usman Shah",
+        "relationNameUrdu": "عثمان شاہ",
+        "gender": "F",
+        "countryOfStay": "United Kingdom",
+        "dateOfBirth": "1974-02-17",
+        "dateOfIssue": "2020-11-23",
+        "dateOfExpiry": "2030-11-23",
+        "documentNumber": "PQ0978120"
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-1353016-0"
+          ]
+        },
+        "mrzPresent": true,
+        "documentNumber": "PQ0978120",
+        "neverReturned": [
+          "633416599677",
+          "PQ0978120"
+        ]
+      }
+    },
+    {
+      "id": "back-nicop-4766325",
+      "fictitious": true,
+      "kind": "back",
+      "family": "nicop",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-latin",
+        "mrz-td1"
+      ],
+      "pairsWithFront": "front-nicop-014-husband-dashes",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-4766325-4",
+          "box": [728, 24, 921, 49],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "184536934418",
+          "box": [648, 297, 790, 316],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "Present Address",
+          "box": [48, 67, 182, 84],
+          "role": "label:presentAddress"
+        },
+        {
+          "text": "House No. 233, Street 23, Sitara Nagar",
+          "box": [52, 92, 506, 113],
+          "role": "address:latin"
+        },
+        {
+          "text": "Permanent Address",
+          "box": [49, 135, 205, 156],
+          "role": "label:permanentAddress"
+        },
+        {
+          "text": "House No. 5, Sitara Nagar",
+          "box": [50, 160, 347, 184],
+          "role": "address:latin"
+        },
+        {
+          "text": "I<PAKOI328620039999947663254<<",
+          "box": [43, 467, 970, 502],
+          "role": "mrz:line1"
+        },
+        {
+          "text": "5202223F2610210PAK<<<<<<<<<<<6",
+          "box": [40, 514, 968, 553],
+          "role": "mrz:line2"
+        },
+        {
+          "text": "SIDDIQUI<<ZAINAB<<<<<<<<<<<<<<",
+          "box": [39, 562, 968, 600],
+          "role": "mrz:line3"
+        }
+      ],
+      "mrz": [
+        "I<PAKOI328620039999947663254<<",
+        "5202223F2610210PAK<<<<<<<<<<<6",
+        "SIDDIQUI<<ZAINAB<<<<<<<<<<<<<<"
+      ],
+      "truth": {
+        "family": "nicop",
+        "identityNumber": "99999-4766325-4",
+        "name": "Zainab Siddiqui",
+        "nameUrdu": "زینب صدیقی",
+        "givenNames": "Zainab",
+        "surname": "Siddiqui",
+        "relationType": "husband",
+        "relationName": "Shahid Raza",
+        "relationNameUrdu": "شاہد رضا",
+        "gender": "F",
+        "countryOfStay": "United Arab Emirates",
+        "dateOfBirth": "1952-02-22",
+        "dateOfIssue": "2016-10-21",
+        "dateOfExpiry": "2026-10-21",
+        "documentNumber": "OI3286200"
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-4766325-4"
+          ]
+        },
+        "mrzPresent": true,
+        "documentNumber": "OI3286200",
+        "neverReturned": [
+          "184536934418",
+          "OI3286200"
+        ]
+      }
+    },
+    {
+      "id": "back-nicop-4609519",
+      "fictitious": true,
+      "kind": "back",
+      "family": "nicop",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-latin",
+        "mrz-td1"
+      ],
+      "pairsWithFront": "front-nicop-015-father-no-dashes",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-4609519-4",
+          "box": [727, 21, 921, 44],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "491814205049",
+          "box": [651, 291, 796, 316],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "Present Address",
+          "box": [48, 65, 183, 85],
+          "role": "label:presentAddress"
+        },
+        {
+          "text": "House No. 38, Street 27, Farzi Shehar",
+          "box": [50, 89, 497, 114],
+          "role": "address:latin"
+        },
+        {
+          "text": "Permanent Address",
+          "box": [48, 132, 203, 151],
+          "role": "label:permanentAddress"
+        },
+        {
+          "text": "House No. 365, Farzi Shehar",
+          "box": [46, 155, 367, 180],
+          "role": "address:latin"
+        },
+        {
+          "text": "I<PAKII829221539999946095194<<",
+          "box": [39, 467, 968, 501],
+          "role": "mrz:line1"
+        },
+        {
+          "text": "9405088F2906254PAK<<<<<<<<<<<9",
+          "box": [36, 512, 969, 550],
+          "role": "mrz:line2"
+        },
+        {
+          "text": "MIRZA<<ZAINAB<<<<<<<<<<<<<<<<<",
+          "box": [36, 559, 964, 597],
+          "role": "mrz:line3"
+        }
+      ],
+      "mrz": [
+        "I<PAKII829221539999946095194<<",
+        "9405088F2906254PAK<<<<<<<<<<<9",
+        "MIRZA<<ZAINAB<<<<<<<<<<<<<<<<<"
+      ],
+      "truth": {
+        "family": "nicop",
+        "identityNumber": "99999-4609519-4",
+        "name": "Zainab Mirza",
+        "nameUrdu": "زینب مرزا",
+        "givenNames": "Zainab",
+        "surname": "Mirza",
+        "relationType": "father",
+        "relationName": "Faraz Mirza",
+        "relationNameUrdu": "فراز مرزا",
+        "gender": "F",
+        "countryOfStay": "Saudi Arabia",
+        "dateOfBirth": "1994-05-08",
+        "dateOfIssue": "2019-06-25",
+        "dateOfExpiry": "2029-06-25",
+        "documentNumber": "II8292215"
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-4609519-4"
+          ]
+        },
+        "mrzPresent": true,
+        "documentNumber": "II8292215",
+        "neverReturned": [
+          "491814205049",
+          "II8292215"
+        ]
+      }
+    },
+    {
+      "id": "back-nicop-0606161",
+      "fictitious": true,
+      "kind": "back",
+      "family": "nicop",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-latin",
+        "mrz-td1"
+      ],
+      "pairsWithFront": "front-nicop-016-husband-no-dashes",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-0606161-2",
+          "box": [719, 16, 915, 39],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "961877155274",
+          "box": [640, 296, 782, 317],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "Present Address",
+          "box": [41, 65, 177, 81],
+          "role": "label:presentAddress"
+        },
+        {
+          "text": "House No. 71, Street 38, Misali Town",
+          "box": [44, 88, 474, 113],
+          "role": "address:latin"
+        },
+        {
+          "text": "Permanent Address",
+          "box": [39, 134, 192, 152],
+          "role": "label:permanentAddress"
+        },
+        {
+          "text": "House No. 347, Misali Town",
+          "box": [39, 159, 354, 185],
+          "role": "address:latin"
+        },
+        {
+          "text": "I<PAKCA558256699999906061612<<",
+          "box": [32, 465, 963, 499],
+          "role": "mrz:line1"
+        },
+        {
+          "text": "7407033F2906173PAK<<<<<<<<<<<7",
+          "box": [31, 509, 963, 548],
+          "role": "mrz:line2"
+        },
+        {
+          "text": "BAIG<<SANA<MEHWISH<<<<<<<<<<<<",
+          "box": [34, 556, 964, 595],
+          "role": "mrz:line3"
+        }
+      ],
+      "mrz": [
+        "I<PAKCA558256699999906061612<<",
+        "7407033F2906173PAK<<<<<<<<<<<7",
+        "BAIG<<SANA<MEHWISH<<<<<<<<<<<<"
+      ],
+      "truth": {
+        "family": "nicop",
+        "identityNumber": "99999-0606161-2",
+        "name": "Sana Mehwish Baig",
+        "nameUrdu": "ثنا مہوش بیگ",
+        "givenNames": "Sana Mehwish",
+        "surname": "Baig",
+        "relationType": "husband",
+        "relationName": "Junaid Abbasi",
+        "relationNameUrdu": "جنید عباسی",
+        "gender": "F",
+        "countryOfStay": "Norway",
+        "dateOfBirth": "1974-07-03",
+        "dateOfIssue": "2019-06-17",
+        "dateOfExpiry": "2029-06-17",
+        "documentNumber": "CA5582566"
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-0606161-2"
+          ]
+        },
+        "mrzPresent": true,
+        "documentNumber": "CA5582566",
+        "neverReturned": [
+          "961877155274",
+          "CA5582566"
+        ]
+      }
+    },
+    {
+      "id": "back-nicop-8312365",
+      "fictitious": true,
+      "kind": "back",
+      "family": "nicop",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-latin",
+        "mrz-td1"
+      ],
+      "pairsWithFront": "front-nicop-017-father-urdu-digits",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-8312365-9",
+          "box": [709, 28, 903, 56],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "903230937604",
+          "box": [628, 308, 774, 332],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "Present Address",
+          "box": [32, 72, 165, 92],
+          "role": "label:presentAddress"
+        },
+        {
+          "text": "House No. 249, Street 35, Farzi Nagar",
+          "box": [27, 100, 472, 127],
+          "role": "address:latin"
+        },
+        {
+          "text": "Permanent Address",
+          "box": [30, 147, 180, 167],
+          "role": "label:permanentAddress"
+        },
+        {
+          "text": "House No. 354, Farzi Nagar",
+          "box": [30, 168, 343, 191],
+          "role": "address:latin"
+        },
+        {
+          "text": "I<PAKPB024132359999983123659<<",
+          "box": [23, 476, 956, 510],
+          "role": "mrz:line1"
+        },
+        {
+          "text": "6710244M2406097PAK<<<<<<<<<<<6",
+          "box": [20, 523, 947, 556],
+          "role": "mrz:line2"
+        },
+        {
+          "text": "RAZA<<TARIQ<<<<<<<<<<<<<<<<<<<",
+          "box": [17, 568, 945, 603],
+          "role": "mrz:line3"
+        }
+      ],
+      "mrz": [
+        "I<PAKPB024132359999983123659<<",
+        "6710244M2406097PAK<<<<<<<<<<<6",
+        "RAZA<<TARIQ<<<<<<<<<<<<<<<<<<<"
+      ],
+      "truth": {
+        "family": "nicop",
+        "identityNumber": "99999-8312365-9",
+        "name": "Tariq Raza",
+        "nameUrdu": "طارق رضا",
+        "givenNames": "Tariq",
+        "surname": "Raza",
+        "relationType": "father",
+        "relationName": "Hamza Raza",
+        "relationNameUrdu": "حمزہ رضا",
+        "gender": "M",
+        "countryOfStay": "Saudi Arabia",
+        "dateOfBirth": "1967-10-24",
+        "dateOfIssue": "2014-06-09",
+        "dateOfExpiry": "2024-06-09",
+        "documentNumber": "PB0241323"
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-8312365-9"
+          ]
+        },
+        "mrzPresent": true,
+        "documentNumber": "PB0241323",
+        "neverReturned": [
+          "903230937604",
+          "PB0241323"
+        ]
+      }
+    },
+    {
+      "id": "back-nicop-6318104",
+      "fictitious": true,
+      "kind": "back",
+      "family": "nicop",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-latin",
+        "mrz-td1"
+      ],
+      "pairsWithFront": "front-nicop-018-husband-urdu-digits",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-6318104-2",
+          "box": [719, 32, 915, 61],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "375114707627",
+          "box": [638, 308, 780, 332],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "Present Address",
+          "box": [42, 78, 180, 96],
+          "role": "label:presentAddress"
+        },
+        {
+          "text": "House No. 240, Street 26, Farzi Shehar",
+          "box": [42, 96, 496, 120],
+          "role": "address:latin"
+        },
+        {
+          "text": "Permanent Address",
+          "box": [39, 148, 189, 165],
+          "role": "label:permanentAddress"
+        },
+        {
+          "text": "House No. 10, Farzi Shehar",
+          "box": [43, 172, 357, 198],
+          "role": "address:latin"
+        },
+        {
+          "text": "I<PAKIB835443939999963181042<<",
+          "box": [33, 477, 965, 515],
+          "role": "mrz:line1"
+        },
+        {
+          "text": "8104199F3403233PAK<<<<<<<<<<<2",
+          "box": [32, 523, 959, 562],
+          "role": "mrz:line2"
+        },
+        {
+          "text": "SIDDIQUI<<ZAINAB<<<<<<<<<<<<<<",
+          "box": [31, 571, 964, 606],
+          "role": "mrz:line3"
+        }
+      ],
+      "mrz": [
+        "I<PAKIB835443939999963181042<<",
+        "8104199F3403233PAK<<<<<<<<<<<2",
+        "SIDDIQUI<<ZAINAB<<<<<<<<<<<<<<"
+      ],
+      "truth": {
+        "family": "nicop",
+        "identityNumber": "99999-6318104-2",
+        "name": "Zainab Siddiqui",
+        "nameUrdu": "زینب صدیقی",
+        "givenNames": "Zainab",
+        "surname": "Siddiqui",
+        "relationType": "husband",
+        "relationName": "Waqas Chaudhry",
+        "relationNameUrdu": "وقاص چوہدری",
+        "gender": "F",
+        "countryOfStay": "Saudi Arabia",
+        "dateOfBirth": "1981-04-19",
+        "dateOfIssue": "2024-03-23",
+        "dateOfExpiry": "2034-03-23",
+        "documentNumber": "IB8354439"
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-6318104-2"
+          ]
+        },
+        "mrzPresent": true,
+        "documentNumber": "IB8354439",
+        "neverReturned": [
+          "375114707627",
+          "IB8354439"
+        ]
+      }
+    },
+    {
+      "id": "back-nicop-5410593",
+      "fictitious": true,
+      "kind": "back",
+      "family": "nicop",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-latin",
+        "mrz-td1"
+      ],
+      "pairsWithFront": "front-nicop-019-father-arabic-digits",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-5410593-8",
+          "box": [718, 28, 914, 52],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "883954926640",
+          "box": [634, 306, 779, 325],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "Present Address",
+          "box": [40, 73, 173, 91],
+          "role": "label:presentAddress"
+        },
+        {
+          "text": "House No. 81, Street 35, Naqli Pura",
+          "box": [40, 95, 459, 116],
+          "role": "address:latin"
+        },
+        {
+          "text": "Permanent Address",
+          "box": [34, 144, 190, 159],
+          "role": "label:permanentAddress"
+        },
+        {
+          "text": "House No. 191, Naqli Pura",
+          "box": [34, 168, 335, 190],
+          "role": "address:latin"
+        },
+        {
+          "text": "I<PAKJY375010879999954105938<<",
+          "box": [28, 477, 959, 511],
+          "role": "mrz:line1"
+        },
+        {
+          "text": "8601218F2802220PAK<<<<<<<<<<<4",
+          "box": [28, 521, 958, 555],
+          "role": "mrz:line2"
+        },
+        {
+          "text": "MIRZA<<NADIA<<<<<<<<<<<<<<<<<<",
+          "box": [26, 565, 953, 598],
+          "role": "mrz:line3"
+        }
+      ],
+      "mrz": [
+        "I<PAKJY375010879999954105938<<",
+        "8601218F2802220PAK<<<<<<<<<<<4",
+        "MIRZA<<NADIA<<<<<<<<<<<<<<<<<<"
+      ],
+      "truth": {
+        "family": "nicop",
+        "identityNumber": "99999-5410593-8",
+        "name": "Nadia Mirza",
+        "nameUrdu": "نادیہ مرزا",
+        "givenNames": "Nadia",
+        "surname": "Mirza",
+        "relationType": "father",
+        "relationName": "Imran Mirza",
+        "relationNameUrdu": "عمران مرزا",
+        "gender": "F",
+        "countryOfStay": "Canada",
+        "dateOfBirth": "1986-01-21",
+        "dateOfIssue": "2018-02-22",
+        "dateOfExpiry": "2028-02-22",
+        "documentNumber": "JY3750108"
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-5410593-8"
+          ]
+        },
+        "mrzPresent": true,
+        "documentNumber": "JY3750108",
+        "neverReturned": [
+          "883954926640",
+          "JY3750108"
+        ]
+      }
+    },
+    {
+      "id": "back-nicop-5436058",
+      "fictitious": true,
+      "kind": "back",
+      "family": "nicop",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-latin",
+        "mrz-td1"
+      ],
+      "pairsWithFront": "front-nicop-020-husband-arabic-digits",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-5436058-2",
+          "box": [711, 16, 907, 45],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "824354356090",
+          "box": [632, 292, 775, 312],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "Present Address",
+          "box": [31, 63, 164, 80],
+          "role": "label:presentAddress"
+        },
+        {
+          "text": "House No. 307, Street 20, Farzi Shehar",
+          "box": [31, 90, 488, 111],
+          "role": "address:latin"
+        },
+        {
+          "text": "Permanent Address",
+          "box": [32, 135, 182, 151],
+          "role": "label:permanentAddress"
+        },
+        {
+          "text": "House No. 242, Farzi Shehar",
+          "box": [34, 156, 356, 182],
+          "role": "address:latin"
+        },
+        {
+          "text": "I<PAKUJ793680649999954360582<<",
+          "box": [20, 468, 953, 507],
+          "role": "mrz:line1"
+        },
+        {
+          "text": "8903222F3509124PAK<<<<<<<<<<<4",
+          "box": [24, 509, 955, 544],
+          "role": "mrz:line2"
+        },
+        {
+          "text": "QURESHI<<ZAINAB<SAIMA<<<<<<<<<",
+          "box": [23, 560, 953, 596],
+          "role": "mrz:line3"
+        }
+      ],
+      "mrz": [
+        "I<PAKUJ793680649999954360582<<",
+        "8903222F3509124PAK<<<<<<<<<<<4",
+        "QURESHI<<ZAINAB<SAIMA<<<<<<<<<"
+      ],
+      "truth": {
+        "family": "nicop",
+        "identityNumber": "99999-5436058-2",
+        "name": "Zainab Saima Qureshi",
+        "nameUrdu": "زینب صائمہ قریشی",
+        "givenNames": "Zainab Saima",
+        "surname": "Qureshi",
+        "relationType": "husband",
+        "relationName": "Ahmed Chaudhry",
+        "relationNameUrdu": "احمد چوہدری",
+        "gender": "F",
+        "countryOfStay": "United Arab Emirates",
+        "dateOfBirth": "1989-03-22",
+        "dateOfIssue": "2025-09-12",
+        "dateOfExpiry": "2035-09-12",
+        "documentNumber": "UJ7936806"
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-5436058-2"
+          ]
+        },
+        "mrzPresent": true,
+        "documentNumber": "UJ7936806",
+        "neverReturned": [
+          "824354356090",
+          "UJ7936806"
+        ]
+      }
+    },
+    {
+      "id": "back-nicop-7218814",
+      "fictitious": true,
+      "kind": "back",
+      "family": "nicop",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-latin",
+        "mrz-td1"
+      ],
+      "pairsWithFront": "front-nicop-021-father-en-dash",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-7218814-3",
+          "box": [713, 20, 909, 47],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "654205626732",
+          "box": [634, 295, 779, 316],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "Present Address",
+          "box": [34, 65, 167, 86],
+          "role": "label:presentAddress"
+        },
+        {
+          "text": "House No. 265, Street 7, Sitara Nagar",
+          "box": [30, 90, 476, 112],
+          "role": "address:latin"
+        },
+        {
+          "text": "Permanent Address",
+          "box": [33, 136, 187, 152],
+          "role": "label:permanentAddress"
+        },
+        {
+          "text": "House No. 37, Sitara Nagar",
+          "box": [35, 157, 347, 181],
+          "role": "address:latin"
+        },
+        {
+          "text": "I<PAKMU969052819999972188143<<",
+          "box": [22, 464, 949, 502],
+          "role": "mrz:line1"
+        },
+        {
+          "text": "6011055M3501265PAK<<<<<<<<<<<1",
+          "box": [21, 513, 950, 550],
+          "role": "mrz:line2"
+        },
+        {
+          "text": "AKHTAR<<FARAZ<KAMRAN<<<<<<<<<<",
+          "box": [25, 554, 957, 588],
+          "role": "mrz:line3"
+        }
+      ],
+      "mrz": [
+        "I<PAKMU969052819999972188143<<",
+        "6011055M3501265PAK<<<<<<<<<<<1",
+        "AKHTAR<<FARAZ<KAMRAN<<<<<<<<<<"
+      ],
+      "truth": {
+        "family": "nicop",
+        "identityNumber": "99999-7218814-3",
+        "name": "Faraz Kamran Akhtar",
+        "nameUrdu": "فراز کامران اختر",
+        "givenNames": "Faraz Kamran",
+        "surname": "Akhtar",
+        "relationType": "father",
+        "relationName": "Imran Akhtar",
+        "relationNameUrdu": "عمران اختر",
+        "gender": "M",
+        "countryOfStay": "Qatar",
+        "dateOfBirth": "1960-11-05",
+        "dateOfIssue": "2025-01-26",
+        "dateOfExpiry": "2035-01-26",
+        "documentNumber": "MU9690528"
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-7218814-3"
+          ]
+        },
+        "mrzPresent": true,
+        "documentNumber": "MU9690528",
+        "neverReturned": [
+          "654205626732",
+          "MU9690528"
+        ]
+      }
+    },
+    {
+      "id": "back-nicop-3883031",
+      "fictitious": true,
+      "kind": "back",
+      "family": "nicop",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-latin",
+        "mrz-td1"
+      ],
+      "pairsWithFront": "front-nicop-022-husband-en-dash",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-3883031-4",
+          "box": [714, 31, 907, 58],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "908604356174",
+          "box": [636, 307, 779, 331],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "Present Address",
+          "box": [35, 77, 169, 95],
+          "role": "label:presentAddress"
+        },
+        {
+          "text": "House No. 94, Street 39, Naqli Pura",
+          "box": [37, 99, 457, 124],
+          "role": "address:latin"
+        },
+        {
+          "text": "Permanent Address",
+          "box": [38, 144, 193, 165],
+          "role": "label:permanentAddress"
+        },
+        {
+          "text": "House No. 33, Naqli Pura",
+          "box": [33, 163, 318, 184],
+          "role": "address:latin"
+        },
+        {
+          "text": "I<PAKXO915583719999938830314<<",
+          "box": [29, 476, 958, 514],
+          "role": "mrz:line1"
+        },
+        {
+          "text": "0611257F2908041PAK<<<<<<<<<<<9",
+          "box": [24, 517, 957, 551],
+          "role": "mrz:line2"
+        },
+        {
+          "text": "AKHTAR<<SANA<<<<<<<<<<<<<<<<<<",
+          "box": [28, 563, 956, 601],
+          "role": "mrz:line3"
+        }
+      ],
+      "mrz": [
+        "I<PAKXO915583719999938830314<<",
+        "0611257F2908041PAK<<<<<<<<<<<9",
+        "AKHTAR<<SANA<<<<<<<<<<<<<<<<<<"
+      ],
+      "truth": {
+        "family": "nicop",
+        "identityNumber": "99999-3883031-4",
+        "name": "Sana Akhtar",
+        "nameUrdu": "ثنا اختر",
+        "givenNames": "Sana",
+        "surname": "Akhtar",
+        "relationType": "husband",
+        "relationName": "Usman Mirza",
+        "relationNameUrdu": "عثمان مرزا",
+        "gender": "F",
+        "countryOfStay": "Saudi Arabia",
+        "dateOfBirth": "2006-11-25",
+        "dateOfIssue": "2019-08-04",
+        "dateOfExpiry": "2029-08-04",
+        "documentNumber": "XO9155837"
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-3883031-4"
+          ]
+        },
+        "mrzPresent": true,
+        "documentNumber": "XO9155837",
+        "neverReturned": [
+          "908604356174",
+          "XO9155837"
+        ]
+      }
+    },
+    {
+      "id": "back-nicop-5743809",
+      "fictitious": true,
+      "kind": "back",
+      "family": "nicop",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-latin",
+        "mrz-td1"
+      ],
+      "pairsWithFront": "front-nicop-023-father-spaces",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-5743809-4",
+          "box": [716, 20, 914, 48],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "867523693292",
+          "box": [636, 297, 783, 320],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "Present Address",
+          "box": [36, 67, 173, 85],
+          "role": "label:presentAddress"
+        },
+        {
+          "text": "House No. 242, Street 32, Naqli Pura",
+          "box": [39, 89, 474, 114],
+          "role": "address:latin"
+        },
+        {
+          "text": "Permanent Address",
+          "box": [38, 137, 194, 156],
+          "role": "label:permanentAddress"
+        },
+        {
+          "text": "House No. 93, Naqli Pura",
+          "box": [35, 156, 325, 181],
+          "role": "address:latin"
+        },
+        {
+          "text": "I<PAKFU454788699999957438094<<",
+          "box": [28, 462, 956, 497],
+          "role": "mrz:line1"
+        },
+        {
+          "text": "5411267F3207028PAK<<<<<<<<<<<9",
+          "box": [23, 510, 951, 545],
+          "role": "mrz:line2"
+        },
+        {
+          "text": "AKHTAR<<IQRA<<<<<<<<<<<<<<<<<<",
+          "box": [28, 554, 957, 590],
+          "role": "mrz:line3"
+        }
+      ],
+      "mrz": [
+        "I<PAKFU454788699999957438094<<",
+        "5411267F3207028PAK<<<<<<<<<<<9",
+        "AKHTAR<<IQRA<<<<<<<<<<<<<<<<<<"
+      ],
+      "truth": {
+        "family": "nicop",
+        "identityNumber": "99999-5743809-4",
+        "name": "Iqra Akhtar",
+        "nameUrdu": "اقرا اختر",
+        "givenNames": "Iqra",
+        "surname": "Akhtar",
+        "relationType": "father",
+        "relationName": "Zubair Akhtar",
+        "relationNameUrdu": "زبیر اختر",
+        "gender": "F",
+        "countryOfStay": "United Arab Emirates",
+        "dateOfBirth": "1954-11-26",
+        "dateOfIssue": "2022-07-02",
+        "dateOfExpiry": "2032-07-02",
+        "documentNumber": "FU4547886"
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-5743809-4"
+          ]
+        },
+        "mrzPresent": true,
+        "documentNumber": "FU4547886",
+        "neverReturned": [
+          "867523693292",
+          "FU4547886"
+        ]
+      }
+    },
+    {
+      "id": "back-nicop-5566712",
+      "fictitious": true,
+      "kind": "back",
+      "family": "nicop",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-latin",
+        "mrz-td1"
+      ],
+      "pairsWithFront": "front-nicop-024-husband-spaces",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-5566712-4",
+          "box": [726, 32, 923, 60],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "420712432367",
+          "box": [648, 310, 792, 335],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "Present Address",
+          "box": [45, 78, 181, 98],
+          "role": "label:presentAddress"
+        },
+        {
+          "text": "House No. 258, Street 27, Farzi Shehar",
+          "box": [47, 97, 505, 120],
+          "role": "address:latin"
+        },
+        {
+          "text": "Permanent Address",
+          "box": [46, 147, 202, 167],
+          "role": "label:permanentAddress"
+        },
+        {
+          "text": "House No. 383, Farzi Shehar",
+          "box": [47, 171, 369, 196],
+          "role": "address:latin"
+        },
+        {
+          "text": "I<PAKFR239890299999955667124<<",
+          "box": [38, 477, 968, 513],
+          "role": "mrz:line1"
+        },
+        {
+          "text": "8807124F3010091PAK<<<<<<<<<<<7",
+          "box": [35, 526, 962, 564],
+          "role": "mrz:line2"
+        },
+        {
+          "text": "SHAH<<SANA<<<<<<<<<<<<<<<<<<<<",
+          "box": [39, 566, 968, 599],
+          "role": "mrz:line3"
+        }
+      ],
+      "mrz": [
+        "I<PAKFR239890299999955667124<<",
+        "8807124F3010091PAK<<<<<<<<<<<7",
+        "SHAH<<SANA<<<<<<<<<<<<<<<<<<<<"
+      ],
+      "truth": {
+        "family": "nicop",
+        "identityNumber": "99999-5566712-4",
+        "name": "Sana Shah",
+        "nameUrdu": "ثنا شاہ",
+        "givenNames": "Sana",
+        "surname": "Shah",
+        "relationType": "husband",
+        "relationName": "Ahmed Akhtar",
+        "relationNameUrdu": "احمد اختر",
+        "gender": "F",
+        "countryOfStay": "Saudi Arabia",
+        "dateOfBirth": "1988-07-12",
+        "dateOfIssue": "2020-10-09",
+        "dateOfExpiry": "2030-10-09",
+        "documentNumber": "FR2398902"
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-5566712-4"
+          ]
+        },
+        "mrzPresent": true,
+        "documentNumber": "FR2398902",
+        "neverReturned": [
+          "420712432367",
+          "FR2398902"
+        ]
+      }
+    },
+    {
+      "id": "back-nicop-5566712-conflict",
+      "fictitious": true,
+      "kind": "back",
+      "family": "nicop",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-latin",
+        "mrz-td1",
+        "mrz-conflict-with-front"
+      ],
+      "pairsWithFront": "front-nicop-024-husband-spaces",
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-5566712-4",
+          "box": [715, 20, 912, 47],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "307403704129",
+          "box": [639, 297, 782, 317],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "Present Address",
+          "box": [33, 71, 171, 88],
+          "role": "label:presentAddress"
+        },
+        {
+          "text": "House No. 227, Street 35, Farzi Shehar",
+          "box": [33, 91, 486, 112],
+          "role": "address:latin"
+        },
+        {
+          "text": "Permanent Address",
+          "box": [38, 136, 193, 157],
+          "role": "label:permanentAddress"
+        },
+        {
+          "text": "House No. 96, Farzi Shehar",
+          "box": [39, 159, 349, 180],
+          "role": "address:latin"
+        },
+        {
+          "text": "I<PAKFR239890299999933118538<<",
+          "box": [29, 467, 958, 506],
+          "role": "mrz:line1"
+        },
+        {
+          "text": "8807124F3010091PAK<<<<<<<<<<<3",
+          "box": [29, 516, 960, 549],
+          "role": "mrz:line2"
+        },
+        {
+          "text": "SHAH<<SANA<<<<<<<<<<<<<<<<<<<<",
+          "box": [26, 563, 953, 598],
+          "role": "mrz:line3"
+        }
+      ],
+      "mrz": [
+        "I<PAKFR239890299999933118538<<",
+        "8807124F3010091PAK<<<<<<<<<<<3",
+        "SHAH<<SANA<<<<<<<<<<<<<<<<<<<<"
+      ],
+      "truth": {
+        "family": "nicop",
+        "identityNumber": "99999-5566712-4",
+        "name": "Sana Shah",
+        "nameUrdu": "ثنا شاہ",
+        "givenNames": "Sana",
+        "surname": "Shah",
+        "relationType": "husband",
+        "relationName": "Ahmed Akhtar",
+        "relationNameUrdu": "احمد اختر",
+        "gender": "F",
+        "countryOfStay": "Saudi Arabia",
+        "dateOfBirth": "1988-07-12",
+        "dateOfIssue": "2020-10-09",
+        "dateOfExpiry": "2030-10-09",
+        "documentNumber": "FR2398902"
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-5566712-4"
+          ]
+        },
+        "mrzPresent": true,
+        "documentNumber": "FR2398902",
+        "neverReturned": [
+          "307403704129",
+          "FR2398902"
+        ],
+        "fusionWithFront": "conflict"
+      }
+    },
+    {
+      "id": "back-cnic-5540991",
+      "fictitious": true,
+      "kind": "back",
+      "family": "cnic",
+      "variants": [
+        "clean",
+        "id-repeated",
+        "serial-12-digit",
+        "address-urdu-only",
+        "no-mrz",
+        "serial-adjacent-digit"
+      ],
+      "image": {
+        "width": 1000,
+        "height": 631
+      },
+      "blocks": [
+        {
+          "text": "99999-5540991-8",
+          "box": [727, 19, 921, 44],
+          "role": "value:identityNumber"
+        },
+        {
+          "text": "793065678133",
+          "box": [650, 291, 795, 312],
+          "role": "distractor:serial"
+        },
+        {
+          "text": "2",
+          "box": [811, 291, 832, 315],
+          "role": "distractor:serialNeighbour"
+        },
+        {
+          "text": "موجودہ پتہ",
+          "box": [530, 64, 682, 92],
+          "role": "label:presentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۲۱۱ گلی ۱۸ خیال آباد",
+          "box": [131, 99, 579, 130],
+          "role": "address:urdu"
+        },
+        {
+          "text": "مستقل پتہ",
+          "box": [528, 145, 662, 172],
+          "role": "label:permanentAddressUrdu"
+        },
+        {
+          "text": "مکان نمبر ۳۴۱ خیال آباد",
+          "box": [127, 179, 473, 211],
+          "role": "address:urdu"
+        },
+        {
+          "text": "یہ کارڈ اگر کہیں ملے تو قریبی لیٹر بکس میں ڈال دیں",
+          "box": [67, 516, 767, 545],
+          "role": "notice:lostCardUrdu"
+        }
+      ],
+      "truth": {
+        "family": "cnic",
+        "identityNumber": "99999-5540991-8",
+        "name": "Fatima Baig",
+        "nameUrdu": "فاطمہ بیگ",
+        "givenNames": "Fatima",
+        "surname": "Baig",
+        "relationType": "father",
+        "relationName": "Danish Baig",
+        "relationNameUrdu": "دانش بیگ",
+        "gender": "F",
+        "countryOfStay": "Pakistan",
+        "dateOfBirth": "1953-01-03",
+        "dateOfIssue": "2024-08-19",
+        "dateOfExpiry": "2034-08-19",
+        "documentNumber": null
+      },
+      "expected": {
+        "idCandidates": {
+          "result": "one",
+          "candidates": [
+            "99999-5540991-8"
+          ]
+        },
+        "mrzPresent": false,
+        "neverReturned": [
+          "793065678133"
+        ]
+      }
+    }
+  ]
+}

@@ -27,6 +27,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Fictitious-data guard (PD-006 REPO-NO-IMAGE, REPO-FICTITIOUS-ID, ...)
+        run: npm run check:fictitious-data
       - name: ESLint (incl. no-network + pure-domain rules)
         run: npm run lint
       - name: Prettier
@@ -37,8 +39,11 @@ jobs:
         run: npm run test:mobile
       - name: Script self-tests (manifest/deps checks, lint guards)
         run: npm run test:scripts
-      # PD-020 AC4 / PD-006: add the PII scanner and fictitious-data guard here
-      # when those stories land (qa-engineer).
+      - name: PII scan of logs captured during Jest (PD-020 AC4, PD-005 AC3)
+        # Re-runs domain + mobile Jest with a console-capture reporter, then
+        # scripts/scan-pii.js (IDs, full dates, MRZ, PD-010 names, addresses).
+        # Add export/DB-dump fixtures as extra args once PD-074 produces them.
+        run: npm run test:pii-logs
 
   android:
     name: Kotlin tests + field build + manifest/deps checks
