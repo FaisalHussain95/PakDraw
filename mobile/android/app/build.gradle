@@ -1,0 +1,104 @@
+apply plugin: "com.android.application"
+apply plugin: "org.jetbrains.kotlin.android"
+apply plugin: "com.facebook.react"
+
+/**
+ * React Native Gradle plugin. Paths are explicit because npm workspaces hoist
+ * node_modules to the monorepo root.
+ */
+react {
+    root = file("../../")
+    reactNativeDir = file("../../../node_modules/react-native")
+    codegenDir = file("../../../node_modules/@react-native/codegen")
+    cliFile = file("../../../node_modules/react-native/cli.js")
+
+    // Only debug variants load JS from Metro. `field` always bundles JS + Hermes bytecode.
+    debuggableVariants = ["debug", "debugOptimized"]
+
+    autolinkLibrariesWithApp()
+}
+
+/**
+ * R8 is off until the hardening story (PLAN §7, PD-080) qualifies keep rules
+ * for CameraX / ML Kit / OpenCV / Tesseract.
+ */
+def enableProguardInFieldBuilds = false
+
+def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
+
+android {
+    ndkVersion rootProject.ext.ndkVersion
+    buildToolsVersion rootProject.ext.buildToolsVersion
+    compileSdk rootProject.ext.compileSdkVersion
+
+    namespace "pk.pakdraw.app"
+    defaultConfig {
+        applicationId "pk.pakdraw.app"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName "0.0.1"
+    }
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+    /**
+     * Variants (docs/adr/0003-build-variants-debug-field.md):
+     * - debug: developer build. Distinct applicationId, Metro over INTERNET,
+     *   may host the bench (PD-032). Never distributed.
+     * - field: the only distributable build. JS bundled, not debuggable,
+     *   INTERNET removed by src/field/AndroidManifest.xml.
+     * - release: disabled (see androidComponents below) so nobody ships the
+     *   template's release build by mistake.
+     */
+    buildTypes {
+        debug {
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-debug"
+            signingConfig signingConfigs.debug
+        }
+        field {
+            initWith release
+            debuggable false
+            jniDebuggable false
+            // Libraries only publish debug/release: consume their release variant.
+            matchingFallbacks = ['release']
+            manifestPlaceholders = [usesCleartextTraffic: "false"]
+            // Test-signed so CI needs no secrets (PD-005 AC4). Real signing: PD-081.
+            signingConfig signingConfigs.debug
+            minifyEnabled enableProguardInFieldBuilds
+            shrinkResources false
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+        }
+    }
+    testOptions {
+        unitTests.returnDefaultValues = false
+    }
+}
+
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { variantBuilder ->
+        variantBuilder.enable = false
+    }
+}
+
+dependencies {
+    // The version of react-native is set by the React Native Gradle Plugin
+    implementation("com.facebook.react:react-android")
+
+    if (hermesEnabled.toBoolean()) {
+        implementation("com.facebook.react:hermes-android")
+    } else {
+        implementation jscFlavor
+    }
+
+    // Pure Kotlin scanner logic, resolved from the included build ../scanner-core.
+    implementation("pk.pakdraw:scanner-core")
+
+    testImplementation("junit:junit:4.13.2")
+}

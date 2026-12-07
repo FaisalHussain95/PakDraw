@@ -43,7 +43,15 @@ Definition of Done: acceptance criteria met, tests green, no invariant broken, d
 
 ## Conventions
 
-- Layout (to be created by lead-dev): `mobile/` (RN app, `android/` with the Kotlin module), `packages/domain/` (pure JS business rules shared with any future admin client), `docs/` (plan, backlog, ADRs, QA reports).
+- Layout (npm workspaces, ADR-0002):
+  - `mobile/`: RN 0.88 app (`@pakdraw/mobile`), JS/JSX, Android only. Screens in `mobile/src/screens/`. TurboModule specs in `mobile/src/native/Native*.js` are Flow-typed for codegen; nothing else uses types.
+  - `mobile/android/app/`: Kotlin app module. The `PakScanner` TurboModule/bridge code lives in package `pk.pakdraw.scanner`.
+  - `mobile/android/scanner-core/`: pure Kotlin/JVM (no Android imports, no I/O) for the ID matcher and stability, the MRZ/front parsers and the normalization port. Tests need only a JDK: `cd mobile/android && ./gradlew -p scanner-core test`.
+  - `packages/domain/` (`@pakdraw/domain`): pure CommonJS business rules (normalization reference, majority, dedup lookup, batch format, draw). Lint bans React/RN, I/O, network and storage. Golden vectors shared with Kotlin go in `packages/domain/test-vectors/`.
+  - `fixtures/synthetic/`: generated fictitious JSON fixtures (PD-010). `scripts/`: CI checks (`check-field-manifest.js`, `check-field-deps.js`) with `node --test` self-tests. `docs/adr/`: ADRs `NNNN-title.md`.
+- Where code runs and what may cross the JS bridge: **`docs/adr/0001-parsing-hmac-location-and-bridge-contract.md`**. Raw OCR, MRZ lines and images stay native, and parsers that read them are Kotlin.
+- Variants (ADR-0003): `debug` (app id `pk.pakdraw.app.debug`, Metro, INTERNET) and `field` (the only distributable build, no INTERNET). `release` is disabled. Build the field APK with `./gradlew :app:assembleField`.
+- Commands (repo root): `npm ci`, `npm run lint`, `npm test` (domain + mobile + scripts), `npm run ci:js`, `npm run ci:android` (needs JDK 17 + Android SDK). Branches: `feat/PD-###-slug`.
 - Card layouts actually observed (NICOP TD1 MRZ, CNIC Urdu-only back, Father/Husband label): `docs/card-layouts.md`. Real card photos stay in the gitignored `specimens-private/` and are never copied into tests, docs or commits.
 - Canonical ID: 13 digits, format `#####-#######-#`; normalize Arabic/Urdu/Latin digits and dash variants before HMAC.
 - Performance targets are in `docs/PLAN.md` §1 — stories that touch the scan/registration path must state which target they move.

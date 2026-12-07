@@ -1,0 +1,76 @@
+# PD-005: every push / PR runs lint, Jest (domain + mobile), script self-tests,
+# Kotlin unit tests, the field build and the manifest + dependency checks.
+# No secrets are used; network is only needed to download dependencies.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  js:
+    name: JS lint + Jest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: ESLint (incl. no-network + pure-domain rules)
+        run: npm run lint
+      - name: Prettier
+        run: npm run format:check
+      - name: Jest domain (coverage)
+        run: npm run test:domain
+      - name: Jest mobile
+        run: npm run test:mobile
+      - name: Script self-tests (manifest/deps checks, lint guards)
+        run: npm run test:scripts
+      # PD-020 AC4 / PD-006: add the PII scanner and fictitious-data guard here
+      # when those stories land (qa-engineer).
+
+  android:
+    name: Kotlin tests + field build + manifest/deps checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+
+      - name: scanner-core JVM tests (JDK only)
+        working-directory: mobile/android
+        run: ./gradlew -p scanner-core test
+
+      - name: App unit tests + assembleField (test-signed)
+        working-directory: mobile/android
+        # One ABI in CI to keep build time down; field releases build all ABIs.
+        run: ./gradlew :app:testDebugUnitTest :app:assembleField -PreactNativeArchitectures=arm64-v8a
+
+      - name: Field manifest check (FIELD-NO-INTERNET, FIELD-NO-BACKUP, ...)
+        run: npm run check:field-manifest
+
+      - name: Field dependency check (DEPS-NO-UNBUNDLED-MLKIT, ...)
+        run: |
+          (cd mobile/android && ./gradlew -q :app:dependencies --configuration fieldRuntimeClasspath) > build-deps.txt
+          node scripts/check-field-deps.js build-deps.txt

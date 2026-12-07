@@ -1,0 +1,36 @@
+{
+  "name": "pakdraw",
+  "private": true,
+  "description": "PakDraw monorepo: offline Android raffle app (mobile/) and pure-JS domain (packages/domain/).",
+  "workspaces": [
+    "packages/domain",
+    "mobile"
+  ],
+  "scripts": {
+    "lint": "eslint . --ext .js,.jsx --max-warnings 0",
+    "format": "prettier --write \"**/*.{js,jsx}\"",
+    "format:check": "prettier --check \"**/*.{js,jsx}\"",
+    "test": "npm run test:domain && npm run test:mobile && npm run test:scripts",
+    "test:domain": "npm test -w @pakdraw/domain",
+    "test:mobile": "npm test -w @pakdraw/mobile",
+    "test:scripts": "node --test \"scripts/__tests__/*.test.js\"",
+    "check:field-manifest": "node scripts/check-field-manifest.js",
+    "check:field-deps": "node scripts/check-field-deps.js",
+    "android:debug": "npm run android -w @pakdraw/mobile",
+    "android:field": "cd mobile/android && ./gradlew :app:assembleField",
+    "android:unit": "cd mobile/android && ./gradlew -p scanner-core test && ./gradlew :app:testDebugUnitTest",
+    "android:field-deps": "cd mobile/android && ./gradlew -q :app:dependencies --configuration fieldRuntimeClasspath > ../../build-deps.txt && cd ../.. && node scripts/check-field-deps.js build-deps.txt",
+    "ci:js": "npm run lint && npm run format:check && npm test",
+    "ci:android": "npm run android:unit && npm run android:field && npm run check:field-manifest && npm run android:field-deps"
+  },
+  "devDependencies": {
+    "@babel/eslint-parser": "^7.25.1",
+    "@babel/plugin-syntax-flow": "^7.24.7",
+    "@babel/plugin-syntax-jsx": "^7.24.7",
+    "eslint": "^8.19.0",
+    "prettier": "2.8.8"
+  },
+  "engines": {
+    "node": ">= 22.11.0"
+  }
+}

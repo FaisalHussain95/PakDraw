@@ -1,0 +1,19 @@
+{
+  "name": "@pakdraw/domain",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Pure-JS PakDraw business rules (no React Native, no I/O). Shared by mobile/ and any future admin client.",
+  "main": "src/index.js",
+  "sideEffects": false,
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "lint": "eslint . --ext .js --max-warnings 0",
+    "test": "jest --coverage"
+  },
+  "devDependencies": {
+    "eslint": "^8.19.0",
+    "jest": "^29.6.3"
+  }
+}

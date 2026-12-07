@@ -1,0 +1,4 @@
+<resources>
+    <!-- Distinct launcher label so a debug install is never mistaken for the field app. -->
+    <string name="app_name">PakDraw DEBUG</string>
+</resources>

@@ -1,0 +1,7 @@
+node_modules/
+coverage/
+mobile/android/
+**/build/
+package-lock.json
+specimens-private/
+docs/PLAN.md

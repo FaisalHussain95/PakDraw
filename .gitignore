@@ -1,8 +1,42 @@
 # Real identity documents — never commit
 specimens-private/
 *.real.jpg
+*.real.jpeg
 *.real.png
-# Build output
+*.real.webp
+*.real.heic
+*.real.pdf
+*.real.*
+# Bench / OCR dumps must never be committed (raw values stay on device)
+*.ocr.txt
+*.mrz.txt
+bench-output/
+
+# Node
 node_modules/
-mobile/android/app/build/
+coverage/
+npm-debug.log*
+
+# Android / Gradle (all modules)
 mobile/android/.gradle/
+mobile/android/**/build/
+mobile/android/.kotlin/
+mobile/android/local.properties
+mobile/android/.cxx/
+mobile/android/app/.cxx/
+*.hprof
+*.iml
+.idea/
+*.keystore
+!mobile/android/app/debug.keystore
+*.jks
+
+# Metro / RN
+*.jsbundle
+.metro-health-check*
+
+# CI scratch
+build-deps.txt
+
+# OS
+.DS_Store

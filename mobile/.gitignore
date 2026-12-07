@@ -1,0 +1,24 @@
+# Android/IntelliJ
+build/
+.idea
+.gradle
+local.properties
+*.iml
+*.hprof
+.cxx/
+.kotlin/
+*.keystore
+!debug.keystore
+
+# node.js
+node_modules/
+npm-debug.log
+
+# Bundle artifact
+*.jsbundle
+
+# Temporary files created by Metro to check the health of the file watcher
+.metro-health-check*
+
+# testing
+/coverage

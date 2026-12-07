@@ -31,18 +31,18 @@ Why this goal: PLAN §9 steps 1–4 (bench, stream ID search, auto-capture, emul
 | PD-006 | Fictitious-data repo guard | qa-engineer | E0 |
 | PD-007 | ADR-001: where parsing/HMAC run and the bridge payload contract | lead-dev | E0 |
 | PD-010 | Synthetic fixture generator (front OCR blocks + TD1 MRZ) | qa-engineer | V0.2 |
-| PD-011 | Canonical ID normalization | rn-dev | V0.2 |
-| PD-012 | ID candidate finder in OCR text (ignore ghost number and serial) | rn-dev | V0.2 |
-| PD-013 | Card date normalization (`DD.MM.YYYY`) | rn-dev | V0.2 |
-| PD-014 | TD1 MRZ structural parse with check digits | rn-dev | V0.2 |
-| PD-015 | NICOP MRZ to identity fields (document number ≠ identity number) | rn-dev | V0.2 |
-| PD-016 | Bilingual front parser: label-anchored fields | rn-dev | V0.2 |
-| PD-017 | Front parser: Father vs Husband relation | rn-dev | V0.2 |
+| PD-011 | Canonical ID normalization | rn-dev (JS reference + vectors) / android-native-dev (Kotlin port) | V0.2 |
+| PD-012 | ID candidate finder in OCR text (ignore ghost number and serial) | android-native-dev | V0.2 |
+| PD-013 | Card date normalization (`DD.MM.YYYY`) | rn-dev (JS reference + vectors) / android-native-dev (Kotlin port) | V0.2 |
+| PD-014 | TD1 MRZ structural parse with check digits | android-native-dev | V0.2 |
+| PD-015 | NICOP MRZ to identity fields (document number ≠ identity number) | android-native-dev | V0.2 |
+| PD-016 | Bilingual front parser: label-anchored fields | android-native-dev | V0.2 |
+| PD-017 | Front parser: Father vs Husband relation | android-native-dev | V0.2 |
 | PD-018 | Exact age-of-majority check | rn-dev | V0.3 |
-| PD-019 | Duplicate lookup by per-event HMAC reference | rn-dev | V0.3 |
+| PD-019 | Duplicate lookup by per-event HMAC reference | rn-dev (lookup) / android-native-dev (Keystore HMAC provider, PD-061) | V0.3 |
 | PD-020 | Redacted logger and PII pattern scanner | rn-dev (logger) / qa-engineer (scanner) | V0.3 |
 
-Owner of PD-011…PD-019 is provisional. If ADR-001 (PD-007) puts parsing in Kotlin, ownership moves to android-native-dev. The criteria are platform-neutral.
+Owners of PD-011…PD-019 set by ADR-0001 (`docs/adr/0001-parsing-hmac-location-and-bridge-contract.md`): parsers that read raw OCR/MRZ (PD-012, PD-014…PD-017) run in Kotlin `mobile/android/scanner-core` (android-native-dev), because raw OCR text never crosses the bridge. PD-011/PD-013 are a JS reference in `packages/domain` plus a Kotlin port tested against the same vectors in `packages/domain/test-vectors/`. PD-018/PD-019 stay in JS. The criteria are platform-neutral. Wording that names Node (PD-016 AC5) reads as "on the JVM" for Kotlin stories; PO to confirm.
 
 ## Next (Draft; PLAN §9 steps 1–5)
 
@@ -108,7 +108,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 - As a **supervisor**, I want every change checked automatically, so that invariants cannot regress silently.
 - Ref: CLAUDE.md Invariants. Status: **Ready**. Owner: lead-dev. Deps: PD-001…PD-004.
 - AC
-  1. Given a push/PR, when CI runs, then it executes ESLint, Jest (domain + mobile), Kotlin unit tests and `assembleFieldRelease` (unsigned or test-signed).
+  1. Given a push/PR, when CI runs, then it executes ESLint, Jest (domain + mobile), Kotlin unit tests and `assembleField` (test-signed; ADR-0003 uses build types, so the task is not `assembleFieldRelease`).
   2. Given the field build, when CI runs the manifest check (PD-004 AC1–2) and the dependency check (PD-004 AC4), then a violation fails the pipeline with a named rule.
   3. Given the PII scanner from PD-020 exists, then CI runs it on test logs and exports and fails on a hit.
   4. CI needs no secrets and no network access beyond dependency download at build time.
@@ -126,7 +126,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 - As an **agent**, I want a clear split between native and JS, so that speed targets and the no-image/no-PII-at-rest invariants are both met.
 - Ref: PLAN §3, CLAUDE.md "No images over the JS bridge". Status: **Ready**. Owner: lead-dev (review: security-reviewer). Deps: none.
 - AC
-  1. Given `docs/adr/ADR-001-*.md`, then it decides where these run: ID normalization, ID candidate search, MRZ parse, front parse, majority, HMAC computation (Keystore key) and duplicate lookup. It gives reasons in terms of T-dup, T-fields and testability in CI.
+  1. Given `docs/adr/0001-*.md` (ADR naming `NNNN-title.md`), then it decides where these run: ID normalization, ID candidate search, MRZ parse, front parse, majority, HMAC computation (Keystore key) and duplicate lookup. It gives reasons in terms of T-dup, T-fields and testability in CI.
   2. It defines the native-to-JS payload schema (corners, state, quality, fields + confidences) and states whether raw OCR text or MRZ lines may cross the bridge. If they may, it says how they are kept memory-only and cleared.
   3. It states that V0.4 multi-device exchange is by encrypted file via the Android share sheet and file picker (D-5), which needs no `INTERNET` permission. LAN sync and LAN-served Live stay out of scope until OQ-2 is decided.
 
@@ -146,7 +146,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-011 — Canonical ID normalization
 - As an **agent**, I want an ID typed or read in any digit script or dash style to become one canonical form, so that the same person always maps to the same reference.
-- Ref: PLAN §4.C.1, §5.C, CLAUDE.md "Canonical ID". Target: enables T-dup and T-fix. Status: **Ready**. Owner: rn-dev (provisional). Deps: PD-002, PD-007.
+- Ref: PLAN §4.C.1, §5.C, CLAUDE.md "Canonical ID". Target: enables T-dup and T-fix. Status: **Ready**. Owner: rn-dev (JS reference + vectors) / android-native-dev (Kotlin port) (ADR-0001). Deps: PD-002, PD-007.
 - AC
   1. Given input `99999-1234567-1`, `9999912345671`, `٩٩٩٩٩-١٢٣٤٥٦٧-١` (Arabic-Indic) or `۹۹۹۹۹–۱۲۳۴۵۶۷–۱` (Urdu digits, en dash), when normalized, then the output is `99999-1234567-1` for all of them.
   2. Given dash variants U+2010–U+2015, U+2212, U+FE63, U+FF0D, or spaces in place of dashes, then they are accepted at the 5/7/1 boundaries only.
@@ -156,7 +156,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-012 — ID candidate finder in OCR text
 - As an **agent**, I want the app to pick the real identity number from all the numbers on the card, so that the scan does not lock on the wrong one.
-- Ref: PLAN §3 (ID as anchor), §4.C.1, `docs/card-layouts.md`. Target: T-fix. Status: **Ready**. Owner: rn-dev (provisional). Deps: PD-010, PD-011.
+- Ref: PLAN §3 (ID as anchor), §4.C.1, `docs/card-layouts.md`. Target: T-fix. Status: **Ready**. Owner: android-native-dev (ADR-0001). Deps: PD-010, PD-011.
 - AC
   1. Given front OCR text that contains the ID under `Identity Number` and a 5-digit ghost number, when candidates are searched, then exactly one candidate is returned: the canonical ID.
   2. Given back OCR text with the ID top right and a 12-digit serial under the QR, then only the 13-digit ID is returned. The serial is never returned, nor is it merged with neighbouring digits into 13.
@@ -166,7 +166,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-013 — Card date normalization
 - As an **agent**, I want card dates read reliably, so that majority and expiry are computed right.
-- Ref: PLAN §4.C.1, `docs/card-layouts.md` (`DD.MM.YYYY`). Status: **Ready**. Owner: rn-dev (provisional). Deps: PD-011 (shared digit mapper).
+- Ref: PLAN §4.C.1, `docs/card-layouts.md` (`DD.MM.YYYY`). Status: **Ready**. Owner: rn-dev (JS reference + vectors) / android-native-dev (Kotlin port) (ADR-0001). Deps: PD-011 (shared digit mapper).
 - AC
   1. Given `03.07.1990`, `03-07-1990`, `03/07/1990` or the same in Urdu/Arabic digits, then the result is the date `{y:1990,m:7,d:3}` held in memory.
   2. Given an impossible date (`31.02.1990`, `29.02.2001`, month 13), then the result is `invalid`.
@@ -175,7 +175,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-014 — TD1 MRZ structural parse with check digits
 - As an **agent**, I want the NICOP back MRZ validated, so that it can confirm the front reading.
-- Ref: PLAN §4.C.2, `docs/card-layouts.md` (TD1 3 × 30). Status: **Ready**. Owner: rn-dev (provisional). Deps: PD-010.
+- Ref: PLAN §4.C.2, `docs/card-layouts.md` (TD1 3 × 30). Status: **Ready**. Owner: android-native-dev (ADR-0001). Deps: PD-010.
 - AC
   1. Given three 30-character lines from PD-010 valid fixtures, when parsed, then the result has document code, issuing state, document number, optional fields, DOB, sex, expiry, nationality and name parts. Every check digit (doc number, DOB, expiry, composite) is reported `valid`.
   2. Given the corrupted fixtures, then each one reports exactly the failing check and the overall `valid: false`.
@@ -185,7 +185,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-015 — NICOP MRZ to identity fields
 - As an **agent**, I want a valid MRZ to confirm ID, DOB, expiry and sex, so that NICOP registrations need fewer corrections.
-- Ref: PLAN §4.C.3, `docs/card-layouts.md` (document number ≠ identity number). Target: T-fix. Status: **Ready**. Owner: rn-dev (provisional). Deps: PD-011, PD-014.
+- Ref: PLAN §4.C.3, `docs/card-layouts.md` (document number ≠ identity number). Target: T-fix. Status: **Ready**. Owner: android-native-dev (ADR-0001). Deps: PD-011, PD-014.
 - AC
   1. Given a valid Smart NICOP fixture MRZ, then `identityNumber` is the canonical 13-digit ID taken from the line-1 optional field, and `documentNumber` is the 9-character document number. They are never swapped or equated.
   2. Given an MRZ whose optional field has no 13-digit ID, then `identityNumber` is `absent` (not inferred from the document number).
@@ -195,7 +195,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-016 — Bilingual front parser: label-anchored fields
 - As an **agent**, I want name, ID and dates proposed from the front scan, so that I only confirm instead of typing.
-- Ref: PLAN §4.C.1, `docs/card-layouts.md` (values below labels). Target: T-fields (CI measures parse time only; [PILOT] for end-to-end). Status: **Ready**. Owner: rn-dev (provisional). Deps: PD-010, PD-012, PD-013.
+- Ref: PLAN §4.C.1, `docs/card-layouts.md` (values below labels). Target: T-fields (CI measures parse time only; [PILOT] for end-to-end). Status: **Ready**. Owner: android-native-dev (ADR-0001). Deps: PD-010, PD-012, PD-013.
 - AC
   1. Given Smart CNIC and Smart NICOP bilingual fixture blocks, then the parser returns `name`, `nameUrdu` (Unicode kept as-is), `relationName`, `gender`, `countryOfStay`, `identityNumber`, `dateOfBirth`, `dateOfIssue` and `dateOfExpiry`. Each field has a confidence in [0,1] and a status `proposed|uncertain|missing`.
   2. Given rotated/shuffled block order (same geometry), then results are unchanged (geometry-based, not order-based).
@@ -206,7 +206,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-017 — Front parser: Father vs Husband relation
 - As an **admin**, I want the relation label read as printed, so that "Wife of / Daughter of" display options are never wrong.
-- Ref: PLAN §4.C.4, §1 (Affichage public), `docs/card-layouts.md`. Status: **Ready**. Owner: rn-dev (provisional). Deps: PD-016.
+- Ref: PLAN §4.C.4, §1 (Affichage public), `docs/card-layouts.md`. Status: **Ready**. Owner: android-native-dev (ADR-0001). Deps: PD-016.
 - AC
   1. Given the label `Father Name`, then `relationType = father`. Given `Husband Name`, then `relationType = husband`. Case-insensitive, with at most 1 character edit on the keyword.
   2. Given neither label, or both, then `relationType = unknown` and the field is `uncertain`. It is never defaulted to `father`.
@@ -218,7 +218,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-018 — Exact age-of-majority check
 - As an **agent**, I want the app to tell me instantly and exactly whether the participant is of age, so that I never have to calculate.
-- Ref: PLAN §5.A.4, §4.C.5. Status: **Ready**. Owner: rn-dev (provisional). Deps: PD-013.
+- Ref: PLAN §5.A.4, §4.C.5. Status: **Ready**. Owner: rn-dev (ADR-0001). Deps: PD-013.
 - AC
   1. Given an event with `majorityAge = N` and reference date R, when DOB is exactly N years before R, then the result is `eligible`. One day later, it is `underage`.
   2. Given a DOB of 29 Feb, then the non-leap-year rule follows the event configuration `leapDayRule` (`feb28|mar1`). Event creation defaults it to `mar1` (proposed, D-6). Example (fictitious): `majorityAge = 18`, DOB 29.02.2008, R = 28.02.2026 gives `underage` and R = 01.03.2026 gives `eligible`.
@@ -228,7 +228,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-019 — Duplicate lookup by per-event HMAC reference
 - As an **agent**, I want to know before filling anything that this person is already registered, so that I don't waste time or issue two tickets.
-- Ref: PLAN §5.A.1, §5.B.1, §5.C. Target: **T-dup < 200 ms**. Status: **Ready**. Owner: rn-dev (provisional). Deps: PD-011, PD-007.
+- Ref: PLAN §5.A.1, §5.B.1, §5.C. Target: **T-dup < 200 ms**. Status: **Ready**. Owner: rn-dev (lookup) / android-native-dev (Keystore HMAC provider, PD-061) (ADR-0001). Deps: PD-011, PD-007.
 - AC
   1. Given an injected `hmacProvider(eventId, canonicalId)` (Keystore-backed in the app, deterministic fake in CI), when an ID is looked up, then the index is queried by the reference only. The canonical ID is not stored in the index.
   2. Given `99999-1234567-1` registered, when `9999912345671` or the Urdu-digit form is looked up in the same event, then the result is `duplicate` with `{ ticketNumber, originDevice }` only (no name, ID or date).
