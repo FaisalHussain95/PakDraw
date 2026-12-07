@@ -9,13 +9,15 @@
  * - No side effects at import time: this file only re-exports.
  * - Identity values (full ID, DOB, names) may pass through these functions in
  *   memory, but nothing here logs or persists them.
- *
- * Feature modules (normalization, majority, dedup lookup, batch format...)
- * are added by their stories and re-exported here.
  */
 
 const DOMAIN_VERSION = '0.0.1';
 
 module.exports = Object.freeze({
   DOMAIN_VERSION,
+  ...require('./dates'),
+  ...require('./idInputMask'),
+  ...require('./majority'),
+  ...require('./dedup'),
+  ...require('./logger'),
 });
