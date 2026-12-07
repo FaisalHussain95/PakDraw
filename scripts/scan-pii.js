@@ -10,39 +10,54 @@
  *     --allow-missing        a missing path is skipped instead of exit 2
  *     --quiet                print only the summary
  *
- * Rules (output gives rule + file:line:col, NEVER the matched value):
- *   PII-ID       13-digit ID shape, any digit script (ASCII, Arabic-Indic,
- *                Urdu), with dashes, dash variants, spaces, one dash or none
- *   PII-DATE     full date: DD.MM.YYYY, DD-MM-YYYY, DD/MM/YYYY, YYYY-MM-DD
- *                (also inside ISO datetimes), "03 Jul 1990", "Jul 03, 1990",
- *                in any digit script. Year-only and logcat "MM-DD hh:mm" are not hits.
- *   PII-MRZ      MRZ-like runs: 24..48 chars of [A-Z0-9<] containing '<',
- *                a PAK document line-1 prefix, or a TD1/TD3 line-2 core
+ * Rules (output gives rule + file:line:col, NEVER the matched value).
+ * Text is normalized first: JSON `\uXXXX` escapes decoded, zero-width / bidi
+ * marks removed, Arabic-Indic, Urdu and fullwidth digits folded to ASCII.
+ *   PII-ID       13-digit ID shape: 5-7-1 with 1..3 separator chars among
+ *                '-' (and variants), '.', '/', '_', space, tab; one boundary
+ *                missing; no separator; or split over consecutive quoted JSON
+ *                values ({"a":"99999","b":"1234567","c":"1"})
+ *   PII-DATE     full date, separators '.', '-', '/', space, mixed; 4- or
+ *                2-digit year (DD.MM.YY); YYYY-MM-DD (also in ISO datetimes);
+ *                compact YYYYMMDD / DDMMYYYY for birth years 1920-2012 unless
+ *                tagged as a measure ("durationMs=", "bytes:", "... ms");
+ *                "03 Jul 1990", "3-Jul-90", "Jul 03, 1990"; Urdu month names.
+ *                Year-only and logcat "MM-DD hh:mm" are not hits.
+ *   PII-MRZ      MRZ-like runs: 24..48 chars of [A-Z0-9<] containing '<'
+ *                (any case if it contains '<<'), a PAK document line-1 prefix,
+ *                a TD1/TD3 line-2 core, or a lone line-2 "YYMMDD+check+sex"
+ *                fragment whose check digit is valid
  *   PII-NAME     any given name, surname or locality of the PD-010 list
- *                (Latin or Urdu, whole word, case-insensitive)
+ *                (Latin or Urdu, whole word, case-insensitive, '_' counts as a
+ *                separator), and Title-case names inside camelCase identifiers
  *   PII-ADDRESS  address markers ("Present Address", "House No. 12", Urdu labels)
  *
  * False positives avoided on purpose:
  *   - HMAC refs (ADR-0001 §4.4: base64url, 43 chars) never contain '<', so no
  *     MRZ hit; 13 consecutive digits in one is ~1e-10. For the name rule,
- *     43-char base64url tokens are masked, because a short name can appear
- *     between two '-' of a ref.
- *   - 12-digit serials, 5-digit ghost numbers, 14+ digit runs, epoch seconds.
- * Known true-positive-by-design: 13-digit epoch milliseconds look like an ID.
- * Logs and exports must not carry them (use durations or epoch seconds).
+ *     43-char base64url tokens are masked unless they read like a slug of
+ *     words ("ayesha_qureshi_..."), because a short name can appear between
+ *     two '-' or '_' of a random ref.
+ *   - 12-digit serials, 5-digit ghost numbers, 14+ digit runs, epoch seconds,
+ *     build dates after 2012 (20261207), IP addresses, logcat timestamps.
+ * Known true-positive-by-design: 13-digit epoch milliseconds look like an ID,
+ * and 8-digit counters that read as a 1920-2012 date (19900703) look like a
+ * compact date unless their key or unit marks them as a measure. Logs and
+ * exports must not carry them (use durations or epoch seconds).
  */
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
 const {
-  fold,
+  normalize,
   findIds,
   findDates,
   findMrz,
-  ADDRESS_RES,
-  collect,
+  findAddresses,
+  collectNormalized,
   wordListRegExp,
+  camelCaseRegExp,
   wordsFromNamesList,
   lineCol,
 } = require('./lib/pii-patterns');
@@ -56,9 +71,22 @@ const DEFAULT_NAMES = path.join(
 );
 
 const B64URL_REF = /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g;
+// A slug is made of word-like segments: lowercase words with at most one
+// leading capital, all-caps words, numbers. Random base64url almost never is.
+const SLUG_SEGMENT = /^(?:[A-Z]?[a-z]{2,}|[A-Z]{2,}(?![a-z])|\d+)+$/;
 
+/** True when a 43-char base64url-alphabet token reads like words. */
+function isSlug(token) {
+  const segments = token.split(/[_-]+/).filter(Boolean);
+  return segments.length > 0 && segments.every(s => SLUG_SEGMENT.test(s));
+}
+
+/**
+ * Blanks 43-char base64url tokens (HMAC refs) before the name rule, except
+ * slug-like tokens, which may legitimately carry a name. Same length out.
+ */
 function maskRefs(text) {
-  return text.replace(B64URL_REF, m => ' '.repeat(m.length));
+  return text.replace(B64URL_REF, m => (isSlug(m) ? m : ' '.repeat(m.length)));
 }
 
 /**
@@ -73,7 +101,35 @@ function loadNameMatcher(namesFile) {
   const { names, localities } = wordsFromNamesList(
     JSON.parse(fs.readFileSync(namesFile, 'utf8')),
   );
-  return wordListRegExp([...names, ...localities]);
+  const re = wordListRegExp([...names, ...localities]);
+  if (re) {
+    // Companion matcher for camelCase identifiers, used by scanText.
+    re.camelCase = camelCaseRegExp([...names, ...localities]);
+  }
+  return re;
+}
+
+/**
+ * Name hits, on the text normalized two ways: format marks removed
+ * ("Bi<ZWSP>lal") and format marks as spaces ("Bilal<ZWSP>khan").
+ */
+function findNames(text, nameRe) {
+  const res = [nameRe, nameRe.camelCase].filter(Boolean);
+  const hits = [];
+  for (const mode of ['strip', 'space']) {
+    const norm = normalize(text, mode);
+    const masked = { text: maskRefs(norm.text), toOrig: norm.toOrig };
+    for (const h of collectNormalized(masked, res)) {
+      if (
+        !hits.some(
+          x => h.index < x.index + x.length && h.index + h.length > x.index,
+        )
+      ) {
+        hits.push(h);
+      }
+    }
+  }
+  return hits;
 }
 
 /**
@@ -89,9 +145,9 @@ function scanText(text, opts = {}) {
   push('PII-ID', findIds(text));
   push('PII-DATE', findDates(text));
   push('PII-MRZ', findMrz(text));
-  push('PII-ADDRESS', collect(fold(text), ADDRESS_RES));
+  push('PII-ADDRESS', findAddresses(text));
   if (opts.nameRe) {
-    push('PII-NAME', collect(maskRefs(text), [opts.nameRe]));
+    push('PII-NAME', findNames(text, opts.nameRe));
   }
   return hits.sort((a, b) => a.index - b.index || a.rule.localeCompare(b.rule));
 }
@@ -235,6 +291,7 @@ module.exports = {
   scanFile,
   loadNameMatcher,
   maskRefs,
+  isSlug,
   DEFAULT_NAMES,
 };
 
