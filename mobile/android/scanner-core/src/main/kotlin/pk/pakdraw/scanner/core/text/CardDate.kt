@@ -1,7 +1,8 @@
 package pk.pakdraw.scanner.core.text
 
 /**
- * PD-013 (single implementation, Kotlin only): card dates printed `DD.MM.YYYY` (also `-` or `/`, any digit script).
+ * PD-013 (single implementation, Kotlin only): card dates printed `DD.MM.YYYY` (also `-` or `/`,
+ * any digit script), per the shared vector spec in packages/domain/test-vectors.
  *
  * Held in memory only. [toString] is redacted so a date never ends up in a log by accident
  * (PD-013 AC4); use [iso] explicitly where the bridge contract needs the value.
@@ -38,9 +39,13 @@ class CardDate(val year: Int, val month: Int, val day: Int) : Comparable<CardDat
     data class Invalid(val reason: Reason) : Result
   }
 
+  /** Reason codes of the shared vector spec (packages/domain/test-vectors, `card-date`). */
   enum class Reason(val code: String) {
-    FORMAT("format"),
-    IMPOSSIBLE_DATE("impossible_date"),
+    EMPTY("empty"),
+    INVALID_CHARACTER("invalid_character"),
+    INVALID_FORMAT("invalid_format"),
+    YEAR_OUT_OF_RANGE("year_out_of_range"),
+    INVALID_DATE("invalid_date"),
   }
 
   companion object {
@@ -62,24 +67,50 @@ class CardDate(val year: Int, val month: Int, val day: Int) : Comparable<CardDat
 
     fun ofOrNull(y: Int, m: Int, d: Int): CardDate? = if (isValid(y, m, d)) CardDate(y, m, d) else null
 
-    private fun isDateSeparator(c: Char) = c == '.' || c == '-' || c == '/'
+    /** Input cap in UTF-16 units, checked first (shared vector spec). */
+    const val MAX_INPUT_LENGTH = 32
 
     /**
-     * Parses `DD<sep>MM<sep>YYYY` with sep in `. - /` (dash variants folded), surrounding spaces
-     * trimmed. Day and month are exactly two digits, the year four.
+     * Parses `D[D]<sep>M[M]<sep>YYYY`, sep one of `.`, `/` or any dash variant, the same kind
+     * twice. Checks in the order fixed by packages/domain/test-vectors/README.md (`card-date`):
+     * length cap, empty after bidi removal and trim, invalid character, format, year range, date.
      */
     fun parse(input: String): Result {
-      val s = ScriptNormalizer.foldDigitsAndDashes(input).trim()
-      if (s.length != 10 || !isDateSeparator(s[2]) || !isDateSeparator(s[5])) {
-        return Result.Invalid(Reason.FORMAT)
+      if (input.length > MAX_INPUT_LENGTH) return Result.Invalid(Reason.INVALID_FORMAT)
+      val s = ScriptNormalizer.prepare(input)
+      if (s.isEmpty()) return Result.Invalid(Reason.EMPTY)
+      for (c in s) {
+        if (!(c in '0'..'9' || c == '.' || c == '/' || c == '-' || c == ' ')) {
+          return Result.Invalid(Reason.INVALID_CHARACTER)
+        }
       }
-      for (k in intArrayOf(0, 1, 3, 4, 6, 7, 8, 9)) {
-        if (s[k] !in '0'..'9') return Result.Invalid(Reason.FORMAT)
+      // Three non-empty digit parts separated by two separators of the same kind.
+      val values = IntArray(3)
+      val lengths = IntArray(3)
+      var part = 0
+      var sep = '\u0000'
+      for (c in s) {
+        when (c) {
+          in '0'..'9' -> {
+            if (lengths[part] == 4) return Result.Invalid(Reason.INVALID_FORMAT)
+            values[part] = values[part] * 10 + (c - '0')
+            lengths[part]++
+          }
+          '.', '/', '-' -> {
+            if (lengths[part] == 0 || part == 2) return Result.Invalid(Reason.INVALID_FORMAT)
+            if (sep != '\u0000' && c != sep) return Result.Invalid(Reason.INVALID_FORMAT)
+            sep = c
+            part++
+          }
+          else -> return Result.Invalid(Reason.INVALID_FORMAT) // inner space
+        }
       }
-      val d = (s[0] - '0') * 10 + (s[1] - '0')
-      val m = (s[3] - '0') * 10 + (s[4] - '0')
-      val y = (s[6] - '0') * 1000 + (s[7] - '0') * 100 + (s[8] - '0') * 10 + (s[9] - '0')
-      val date = ofOrNull(y, m, d) ?: return Result.Invalid(Reason.IMPOSSIBLE_DATE)
+      if (part != 2 || lengths[0] !in 1..2 || lengths[1] !in 1..2 || lengths[2] != 4) {
+        return Result.Invalid(Reason.INVALID_FORMAT)
+      }
+      val (d, m, y) = values
+      if (y !in MIN_YEAR..MAX_YEAR) return Result.Invalid(Reason.YEAR_OUT_OF_RANGE)
+      val date = ofOrNull(y, m, d) ?: return Result.Invalid(Reason.INVALID_DATE)
       return Result.Ok(date)
     }
 

@@ -26,17 +26,23 @@ object CanonicalId {
     MISPLACED_SEPARATOR("misplaced_separator"),
   }
 
-  private const val MAX_SEPARATOR_LENGTH = 3
+  /** Manual-entry cap in UTF-16 units, checked before anything else (ADR-0001 A1 §8.3 cond. 5). */
+  const val MAX_INPUT_LENGTH = 64
 
   val CANONICAL: Regex = Regex("""^\d{5}-\d{7}-\d$""")
 
   fun isCanonical(s: String): Boolean = CANONICAL.matches(s)
 
+  /**
+   * Checks in the order fixed by packages/domain/test-vectors/README.md (`canonical-id`):
+   * length cap, empty after bidi removal and trim, invalid character, digit count, separators.
+   */
   fun normalize(input: String): Result {
-    val s = ScriptNormalizer.foldDigitsAndDashes(input).trim()
+    if (input.length > MAX_INPUT_LENGTH) return Result.Invalid(Reason.WRONG_LENGTH)
+    val s = ScriptNormalizer.prepare(input)
     if (s.isEmpty()) return Result.Invalid(Reason.EMPTY)
 
-    // Pass 1: character classes and digit count.
+    // Pass 1: character classes and digit count. A surrogate (astral character) is "other".
     var digitCount = 0
     for (c in s) {
       when {
@@ -47,7 +53,7 @@ object CanonicalId {
     }
     if (digitCount != 13) return Result.Invalid(Reason.WRONG_LENGTH)
 
-    // Pass 2: separators only at the 5/7/1 boundaries, each at most one dash.
+    // Pass 2: separator groups only after digit 5 and/or 12, each with at most one dash.
     val digits = CharArray(13)
     var n = 0
     var i = 0
@@ -58,19 +64,19 @@ object CanonicalId {
         i++
         continue
       }
-      val start = i
       var dashes = 0
       while (i < s.length && (s[i] == '-' || s[i] == ' ')) {
         if (s[i] == '-') dashes++
         i++
       }
-      val runLength = i - start
-      val atBoundary = n == 5 || n == 12
-      if (!atBoundary || dashes > 1 || runLength > MAX_SEPARATOR_LENGTH) {
+      if ((n != 5 && n != 12) || i == s.length || dashes > 1) {
+        digits.fill('0')
         return Result.Invalid(Reason.MISPLACED_SEPARATOR)
       }
     }
-    return Result.Ok(format(digits))
+    val out = format(digits)
+    digits.fill('0')
+    return Result.Ok(out)
   }
 
   /** Formats exactly 13 ASCII digits as `#####-#######-#`. */

@@ -11,6 +11,10 @@ import pk.pakdraw.scanner.core.model.FieldStatus
  * - Disagreement is a **conflict**: the fused field has no value and is `uncertain`, so neither
  *   reading wins silently (PD-015 AC5, PLAN §4.C.3). The agent decides.
  * - One-sided readings pass through unchanged.
+ *
+ * The identity number does not go through here: reconciling two single reads would let one read
+ * become `proposed`/`confirmed`. It comes from [pk.pakdraw.scanner.core.id.IdConsensus] (PD-026),
+ * which applies the same conflict rule over N reads per source.
  */
 object FieldReconciler {
 

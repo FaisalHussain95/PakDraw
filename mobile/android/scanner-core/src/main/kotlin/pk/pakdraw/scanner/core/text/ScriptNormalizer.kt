@@ -29,6 +29,30 @@ object ScriptNormalizer {
   fun isSpaceLike(c: Char): Boolean =
       c == ' ' || c == '\t' || c == ' ' || c == ' ' || c == ' ' || c == ' '
 
+  /**
+   * Bidi controls removed anywhere before parsing (shared vector spec,
+   * packages/domain/test-vectors/README.md): U+061C, U+200E, U+200F, U+202A..U+202E,
+   * U+2066..U+2069.
+   */
+  fun isBidiControl(c: Char): Boolean =
+      c == '؜' || c == '‎' || c == '‏' || c in '‪'..'‮' ||
+          c in '⁦'..'⁩'
+
+  /** Removes bidi controls; returns [s] itself when there are none. */
+  fun stripBidi(s: String): String {
+    if (s.none(::isBidiControl)) return s
+    val sb = StringBuilder(s.length)
+    for (c in s) if (!isBidiControl(c)) sb.append(c)
+    return sb.toString()
+  }
+
+  /**
+   * Shared pre-processing for typed or OCR'd IDs and dates: bidi controls removed, digits folded to
+   * ASCII, dash variants to `-`, spec spaces to ' ', then outer ' ' trimmed. Newlines and other
+   * whitespace are kept so they are rejected as invalid characters, as the vectors require.
+   */
+  fun prepare(input: String): String = foldDigitsAndDashes(stripBidi(input)).trim(' ')
+
   /** Arabic-script letter (Urdu names). Digits are excluded. */
   fun isArabicLetter(c: Char): Boolean =
       !isAnyDigit(c) &&

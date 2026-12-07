@@ -11,12 +11,12 @@ import pk.pakdraw.scanner.core.testing.Vectors
 
 /**
  * PD-011 / PD-013 (Kotlin is the only implementation) against
- * - our own vectors (src/test/resources/vectors, array of {input, expected | error}), and
- * - the shared vectors in packages/domain/test-vectors when present (same format; skipped until
- *   that branch is merged).
+ * - the local copy in src/test/resources/vectors (verbatim copy of the shared files, deleted when
+ *   feat/sprint1-android merges, ADR-0001 A1 §8.5), and
+ * - the shared vectors in packages/domain/test-vectors (`pakdraw.testVectorsDir`). They are skipped
+ *   when absent unless `-Ppakdraw.requireSharedVectors=true`, which makes absence a failure.
  *
- * Reason codes are compared only for our own vectors until the shared reason vocabulary is
- * agreed; for shared files we check ok vs rejected and the canonical value.
+ * Reason codes are compared for every case: the vocabulary is the shared spec's.
  */
 class NormalizationVectorsTest {
 
@@ -25,7 +25,7 @@ class NormalizationVectorsTest {
   @Test
   fun canonicalIdOwnVectors() {
     val cases = Vectors.fromResource("canonical-id.json")
-    assertTrue(cases.size >= 25)
+    assertTrue(cases.size >= 80)
     for ((idx, c) in cases.withIndex()) checkCanonical(idx, c, compareReason = true)
   }
 
@@ -33,7 +33,7 @@ class NormalizationVectorsTest {
   fun canonicalIdSharedVectors() {
     val cases = Vectors.shared("canonical-id.json")
     assumeTrue("shared canonical-id.json not present on this branch", cases != null)
-    for ((idx, c) in cases!!.withIndex()) checkCanonical(idx, c, compareReason = false)
+    for ((idx, c) in cases!!.withIndex()) checkCanonical(idx, c, compareReason = true)
   }
 
   private fun checkCanonical(idx: Int, c: Vectors.Case, compareReason: Boolean) {
@@ -70,6 +70,16 @@ class NormalizationVectorsTest {
         else -> (c.expected as? Map<*, *>)?.get("reason") as? String
       }
 
+  /** The local copy must not drift from the spec until it is deleted at merge. */
+  @Test
+  fun localCopyMatchesSharedFiles() {
+    for (name in listOf("canonical-id.json", "card-date.json")) {
+      val shared = Vectors.shared(name)
+      assumeTrue("shared $name not present on this branch", shared != null)
+      assertEquals(shared, Vectors.fromResource(name), name)
+    }
+  }
+
   @Test
   fun invalidReasonNeverEchoesInput() {
     val r = CanonicalId.normalize("99999-12345O7-1")
@@ -82,7 +92,7 @@ class NormalizationVectorsTest {
   @Test
   fun cardDateOwnVectors() {
     val cases = Vectors.fromResource("card-date.json")
-    assertTrue(cases.size >= 15)
+    assertTrue(cases.size >= 60)
     for ((idx, c) in cases.withIndex()) checkDate(idx, c, compareReason = true)
   }
 
@@ -90,7 +100,7 @@ class NormalizationVectorsTest {
   fun cardDateSharedVectors() {
     val cases = Vectors.shared("card-date.json")
     assumeTrue("shared card-date.json not present on this branch", cases != null)
-    for ((idx, c) in cases!!.withIndex()) checkDate(idx, c, compareReason = false)
+    for ((idx, c) in cases!!.withIndex()) checkDate(idx, c, compareReason = true)
   }
 
   private fun checkDate(idx: Int, c: Vectors.Case, compareReason: Boolean) {

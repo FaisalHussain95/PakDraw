@@ -17,11 +17,28 @@ object Vectors {
     return parse(stream.bufferedReader(Charsets.UTF_8).use { it.readText() })
   }
 
-  /** Shared vectors from packages/domain/test-vectors, or null when the file is not there. */
+  /**
+   * True when a missing shared vector file must fail the test (`-Ppakdraw.requireSharedVectors=true`).
+   * Opt-in only until feat/sprint1-android merges; then [shared] always fails when the file is
+   * missing (ADR-0001 A1 §8.5) and this switch is deleted.
+   */
+  val sharedRequired: Boolean
+    get() = System.getProperty("pakdraw.requireSharedVectors").toBoolean()
+
+  /**
+   * Shared vectors from packages/domain/test-vectors. Missing folder or file: fails when
+   * [sharedRequired], otherwise returns null so the caller can skip.
+   */
   fun shared(name: String): List<Case>? {
-    val dir = System.getProperty("pakdraw.testVectorsDir") ?: return null
-    val f = File(dir, name)
-    if (!f.isFile) return null
+    val dir = System.getProperty("pakdraw.testVectorsDir")
+    val f = dir?.let { File(it, name) }
+    if (f == null || !f.isFile) {
+      check(!sharedRequired) {
+        "shared vector file $name not found in pakdraw.testVectorsDir=$dir " +
+            "(required by pakdraw.requireSharedVectors)"
+      }
+      return null
+    }
     return parse(f.readText(Charsets.UTF_8))
   }
 

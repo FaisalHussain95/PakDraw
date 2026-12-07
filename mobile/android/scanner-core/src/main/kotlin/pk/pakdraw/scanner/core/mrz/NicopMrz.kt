@@ -71,13 +71,18 @@ object NicopMrz {
     val fullName = listOf(mrz.givenNames, mrz.surname).filter { it.isNotEmpty() }.joinToString(" ")
 
     return MrzIdentity(
-        // The optional data is covered by the composite check digit only.
-        identityNumber = checked(id, corrected = false),
+        // The optional data is covered by the composite check digit only. A PD-027 length repair
+        // on a line marks every field of that line as corrected, so the UI shows it.
+        identityNumber = checked(id, corrected = mrz.repairedLine(0)),
         documentNumber = mrz.documentNumber,
-        dateOfBirth = checked(dob, mrz.correctedIn(MrzField.DATE_OF_BIRTH)),
-        dateOfExpiry = checked(exp, mrz.correctedIn(MrzField.DATE_OF_EXPIRY)),
-        sex = unchecked(sex, mrz.correctedIn(MrzField.SEX)),
-        name = unchecked(fullName.ifEmpty { null }, mrz.correctedIn(MrzField.NAME)),
+        dateOfBirth =
+            checked(dob, mrz.correctedIn(MrzField.DATE_OF_BIRTH) || mrz.repairedLine(1)),
+        dateOfExpiry =
+            checked(exp, mrz.correctedIn(MrzField.DATE_OF_EXPIRY) || mrz.repairedLine(1)),
+        sex = unchecked(sex, mrz.correctedIn(MrzField.SEX) || mrz.repairedLine(1)),
+        name =
+            unchecked(
+                fullName.ifEmpty { null }, mrz.correctedIn(MrzField.NAME) || mrz.repairedLine(2)),
         nationality = mrz.nationality,
         checks = mrz.checks,
     )

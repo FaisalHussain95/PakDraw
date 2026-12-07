@@ -40,6 +40,12 @@ enum class MrzField {
 /** A positional OCR fix: where it happened, not what the characters were. */
 data class MrzCorrection(val field: MrzField, val line: Int, val position: Int)
 
+/**
+ * PD-027: a length repair made by [Td1MrzLocator] on one line (0-based [line]): how many
+ * characters were inserted or deleted. Never the position or the character (AC7).
+ */
+data class MrzLineRepair(val line: Int, val inserted: Int, val deleted: Int)
+
 data class Td1Checks(
     val documentNumber: CheckStatus,
     val dateOfBirth: CheckStatus,
@@ -78,11 +84,14 @@ internal constructor(
     val sex: Char,
     val dateOfExpiryRaw: String,
     val nationality: String,
+    /** Line 2 optional data (11 chars, raw). Empty when a PD-027 repair could not determine it. */
     val optionalData2: String,
     val surname: String,
     val givenNames: String,
     val checks: Td1Checks,
     val corrections: List<MrzCorrection>,
+    /** PD-027 length repairs (empty when the three lines were read at 30 characters). */
+    val repairs: List<MrzLineRepair> = emptyList(),
 ) {
   /** Overall `valid` (PD-014 AC1/AC2). */
   val valid: Boolean
@@ -90,8 +99,21 @@ internal constructor(
 
   fun correctedIn(field: MrzField): Boolean = corrections.any { it.field == field }
 
+  /** True when a PD-027 length repair touched MRZ line [line] (0-based). */
+  fun repairedLine(line: Int): Boolean = repairs.any { it.line == line }
+
+  /**
+   * Copy carrying PD-027 [repairs]. [optionalData2Unknown]: several repairs agreed on every field
+   * but line-2 optional data (unused for the supported families), so it is returned empty.
+   */
+  internal fun withRepairs(r: List<MrzLineRepair>, optionalData2Unknown: Boolean): Td1Mrz =
+      Td1Mrz(documentCode, issuingState, documentNumber, optionalData1, dateOfBirthRaw, sex,
+          dateOfExpiryRaw, nationality, if (optionalData2Unknown) "" else optionalData2, surname,
+          givenNames, checks, corrections, r)
+
   override fun toString(): String =
-      "Td1Mrz(valid=$valid, checks=$checks, corrections=${corrections.size}, values=<redacted>)"
+      "Td1Mrz(valid=$valid, checks=$checks, corrections=${corrections.size}, " +
+          "repairs=${repairs.size}, values=<redacted>)"
 }
 
 sealed interface Td1Result {
@@ -107,11 +129,18 @@ sealed interface Td1Result {
 object Td1MrzParser {
   const val LINE_LENGTH = 30
 
+  // Lookup tables indexed by ASCII code (0 = no fix). Arrays, not maps: the PD-027 repair search
+  // runs the fixes on every candidate.
   private val TO_DIGIT =
-      mapOf('O' to '0', 'Q' to '0', 'D' to '0', 'I' to '1', 'L' to '1', 'Z' to '2', 'S' to '5',
-          'G' to '6', 'B' to '8')
+      CharArray(128).also { t ->
+        for ((from, to) in listOf('O' to '0', 'Q' to '0', 'D' to '0', 'I' to '1', 'L' to '1',
+            'Z' to '2', 'S' to '5', 'G' to '6', 'B' to '8')) t[from.code] = to
+      }
   private val TO_LETTER =
-      mapOf('0' to 'O', '1' to 'I', '2' to 'Z', '5' to 'S', '6' to 'G', '8' to 'B')
+      CharArray(128).also { t ->
+        for ((from, to) in listOf('0' to 'O', '1' to 'I', '2' to 'Z', '5' to 'S', '6' to 'G',
+            '8' to 'B')) t[from.code] = to
+      }
 
   fun checkDigitValue(c: Char): Int =
       when (c) {
@@ -152,15 +181,9 @@ object Td1MrzParser {
     val corrections = ArrayList<MrzCorrection>(4)
 
     // Positions fixed by ICAO 9303 only.
-    fixAlpha(l1, 0, 1, 0, MrzField.DOCUMENT_CODE, corrections)
-    fixAlpha(l1, 2, 5, 0, MrzField.ISSUING_STATE, corrections)
-    fixDigit(l1, 14, 15, 0, MrzField.DOCUMENT_NUMBER_CHECK, corrections)
-    fixDigit(l2, 0, 7, 1, MrzField.DATE_OF_BIRTH, corrections)
-    fixAlpha(l2, 7, 8, 1, MrzField.SEX, corrections)
-    fixDigit(l2, 8, 15, 1, MrzField.DATE_OF_EXPIRY, corrections)
-    fixAlpha(l2, 15, 18, 1, MrzField.NATIONALITY, corrections)
-    fixDigit(l2, 29, 30, 1, MrzField.COMPOSITE_CHECK, corrections)
-    fixAlpha(l3, 0, 30, 2, MrzField.NAME, corrections)
+    fixLine1(l1, corrections)
+    fixLine2(l2, corrections)
+    fixLine3(l3, corrections)
 
     if (l1[0] !in 'A'..'Z') return Td1Result.InvalidStructure("document_code")
     if (l1[14] == '<') return Td1Result.UnsupportedVariant("long_document_number")
@@ -203,18 +226,39 @@ object Td1MrzParser {
     return Td1Result.Parsed(mrz)
   }
 
+  // Line-local positional fixes, shared with the PD-027 repair search (`out` null: no record).
+  internal fun fixLine1(l1: CharArray, out: MutableList<MrzCorrection>?) {
+    fixAlpha(l1, 0, 1, 0, MrzField.DOCUMENT_CODE, out)
+    fixAlpha(l1, 2, 5, 0, MrzField.ISSUING_STATE, out)
+    fixDigit(l1, 14, 15, 0, MrzField.DOCUMENT_NUMBER_CHECK, out)
+  }
+
+  internal fun fixLine2(l2: CharArray, out: MutableList<MrzCorrection>?) {
+    fixDigit(l2, 0, 7, 1, MrzField.DATE_OF_BIRTH, out)
+    fixAlpha(l2, 7, 8, 1, MrzField.SEX, out)
+    fixDigit(l2, 8, 15, 1, MrzField.DATE_OF_EXPIRY, out)
+    fixAlpha(l2, 15, 18, 1, MrzField.NATIONALITY, out)
+    fixDigit(l2, 29, 30, 1, MrzField.COMPOSITE_CHECK, out)
+  }
+
+  internal fun fixLine3(l3: CharArray, out: MutableList<MrzCorrection>?) {
+    fixAlpha(l3, 0, 30, 2, MrzField.NAME, out)
+  }
+
   private fun fixDigit(
       a: CharArray,
       from: Int,
       to: Int,
       line: Int,
       field: MrzField,
-      out: MutableList<MrzCorrection>,
+      out: MutableList<MrzCorrection>?,
   ) {
     for (k in from until to) {
-      val r = TO_DIGIT[a[k]] ?: continue
+      val c = a[k]
+      val r = if (c.code < 128) TO_DIGIT[c.code] else '\u0000'
+      if (r == '\u0000') continue
       a[k] = r
-      out.add(MrzCorrection(field, line, k))
+      out?.add(MrzCorrection(field, line, k))
     }
   }
 
@@ -224,17 +268,34 @@ object Td1MrzParser {
       to: Int,
       line: Int,
       field: MrzField,
-      out: MutableList<MrzCorrection>,
+      out: MutableList<MrzCorrection>?,
   ) {
     for (k in from until to) {
-      val r = TO_LETTER[a[k]] ?: continue
+      val c = a[k]
+      val r = if (c.code < 128) TO_LETTER[c.code] else '\u0000'
+      if (r == '\u0000') continue
       a[k] = r
-      out.add(MrzCorrection(field, line, k))
+      out?.add(MrzCorrection(field, line, k))
     }
   }
 
+  /** [checkDigit] over a char buffer, without building a String. */
+  internal fun checkDigit(a: CharArray, from: Int, to: Int): Int {
+    var sum = 0
+    for (k in from until to) sum += checkDigitValue(a[k]) * weight(k - from)
+    return sum % 10
+  }
+
+  /** ICAO 9303 weight for offset [k] in a checked string: 7, 3, 1 repeating. */
+  internal fun weight(k: Int): Int =
+      when (k % 3) {
+        0 -> 7
+        1 -> 3
+        else -> 1
+      }
+
   private fun checkAt(a: CharArray, from: Int, to: Int, checkPos: Int): CheckStatus =
-      if (checkDigit(String(a), from, to) == a[checkPos] - '0') CheckStatus.VALID
+      if (checkDigit(a, from, to) == a[checkPos] - '0') CheckStatus.VALID
       else CheckStatus.INVALID
 
   /** Unknown date (all filler + filler check) is `absent`, per ICAO 9303. */
@@ -260,38 +321,5 @@ object Td1MrzParser {
     val given = if (sep < 0) "" else s.substring(sep + 2)
     fun clean(x: String) = x.split('<').filter { it.isNotEmpty() }.joinToString(" ")
     return clean(surname) to clean(given)
-  }
-}
-
-/** Finds a TD1 triplet among OCR text lines (uppercased, spaces removed, `«` read as `<`). */
-object Td1MrzLocator {
-  private fun clean(line: String): String {
-    val sb = StringBuilder(line.length)
-    for (c in line) {
-      when {
-        c == ' ' || c == ' ' -> {}
-        c == '«' || c == '‹' || c == '＜' -> sb.append('<')
-        else -> sb.append(c.uppercaseChar())
-      }
-    }
-    return sb.toString()
-  }
-
-  private fun looksLikeMrz(s: String): Boolean =
-      s.length == Td1MrzParser.LINE_LENGTH &&
-          s.all { it in 'A'..'Z' || it in '0'..'9' || it == '<' } &&
-          s.count { it == '<' } >= 1
-
-  /** Returns the first 3 consecutive MRZ-like lines whose first starts with A, C or I. */
-  fun find(ocrLines: List<String>): List<String>? {
-    val cleaned = ocrLines.map(::clean)
-    for (i in 0..cleaned.size - 3) {
-      val a = cleaned[i]
-      if (a.isEmpty() || a[0] !in "ACI") continue
-      if (looksLikeMrz(a) && looksLikeMrz(cleaned[i + 1]) && looksLikeMrz(cleaned[i + 2])) {
-        return listOf(a, cleaned[i + 1], cleaned[i + 2])
-      }
-    }
-    return null
   }
 }
