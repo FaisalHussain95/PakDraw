@@ -40,3 +40,4 @@ build-deps.txt
 
 # OS
 .DS_Store
+.claude/worktrees/
