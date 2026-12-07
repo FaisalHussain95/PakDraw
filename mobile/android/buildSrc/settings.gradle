@@ -1,0 +1,11 @@
+// Build logic for the app build (PD-008 field signing guard). Plain Java, no
+// Android SDK, no network at build time beyond JUnit for the tests.
+// Used automatically by ../ as buildSrc; its tests run alone with a JDK:
+//   cd mobile/android && ./gradlew -p buildSrc test
+dependencyResolutionManagement {
+    repositories {
+        mavenCentral()
+    }
+}
+
+rootProject.name = "buildSrc"

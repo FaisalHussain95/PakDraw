@@ -37,13 +37,15 @@ jobs:
         run: npm run test:domain
       - name: Jest mobile
         run: npm run test:mobile
-      - name: Script self-tests (manifest/deps checks, lint guards)
+      - name: Script self-tests (manifest/deps/signing checks, lint guards)
         run: npm run test:scripts
       - name: PII scan of logs captured during Jest (PD-020 AC4, PD-005 AC3)
         # Re-runs domain + mobile Jest with a console-capture reporter, then
         # scripts/scan-pii.js (IDs, full dates, MRZ, PD-010 names, addresses).
         # Add export/DB-dump fixtures as extra args once PD-074 produces them.
         run: npm run test:pii-logs
+      - name: No signing material tracked (PD-008, SIGN-*)
+        run: npm run check:no-signing-files
 
   android:
     name: Kotlin tests + field build + manifest/deps checks
@@ -67,10 +69,25 @@ jobs:
         working-directory: mobile/android
         run: ./gradlew -p scanner-core test
 
-      - name: App unit tests + assembleField (test-signed)
+      - name: Field signing guard tests (PD-008, JDK only)
+        working-directory: mobile/android
+        run: ./gradlew -p buildSrc test
+
+      - name: App unit tests + assembleField (UNSIGNED CI test build)
         working-directory: mobile/android
         # One ABI in CI to keep build time down; field releases build all ABIs.
-        run: ./gradlew :app:testDebugUnitTest :app:assembleField -PreactNativeArchitectures=arm64-v8a
+        # PD-008: CI holds no signing key. -PpakdrawCiUnsignedField=true builds an
+        # unsigned APK named pakdraw-UNSIGNED-TEST-DO-NOT-INSTALL-field-unsigned.apk.
+        # It is never uploaded (no upload-artifact step: CI stays artifact-free).
+        run: ./gradlew :app:testDebugUnitTest :app:assembleField -PreactNativeArchitectures=arm64-v8a -PpakdrawCiUnsignedField=true
+
+      - name: Field APK is the non-distributable unsigned test build (PD-008 AC2)
+        run: |
+          ls mobile/android/app/build/outputs/apk/field/
+          test -f mobile/android/app/build/outputs/apk/field/pakdraw-UNSIGNED-TEST-DO-NOT-INSTALL-field-unsigned.apk
+          if ls mobile/android/app/build/outputs/apk/field/ | grep -v UNSIGNED-TEST-DO-NOT-INSTALL | grep -q '\.apk$'; then
+            echo "FAIL [FIELD-SIGN-CI-NAME] a field APK without the non-distributable marker was produced"; exit 1
+          fi
 
       - name: Field manifest check (FIELD-NO-INTERNET, FIELD-NO-BACKUP, ...)
         run: npm run check:field-manifest

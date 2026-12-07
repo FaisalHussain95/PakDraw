@@ -27,9 +27,24 @@ mobile/android/app/.cxx/
 *.hprof
 *.iml
 .idea/
-*.keystore
-!mobile/android/app/debug.keystore
+
+# Signing material (PD-008): never commit. The owner's real field key and its
+# keystore.properties live in signing/ (only the README is tracked). Enforced in
+# CI by scripts/check-no-signing-files.js.
+/signing/*
+!/signing/README.md
 *.jks
+*.keystore
+*.p12
+*.pfx
+*.pk8
+*.bks
+*.jceks
+keystore.properties
+signing.properties
+key.properties
+# No keystore is tracked, not even a debug one: debug builds use each
+# developer's ~/.android/debug.keystore (AGP default).
 
 # Metro / RN
 *.jsbundle

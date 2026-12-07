@@ -8,7 +8,6 @@ local.properties
 .cxx/
 .kotlin/
 *.keystore
-!debug.keystore
 
 # node.js
 node_modules/
