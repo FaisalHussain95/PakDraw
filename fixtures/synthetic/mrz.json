@@ -2595,12 +2595,83 @@
       "family": "nicop",
       "variants": [
         "corrupted",
-        "ocr-O-for-0"
+        "ocr-O-for-0",
+        "ocr-positional-fix"
       ],
       "referenceDate": "2026-12-07",
       "lines": [
         "I<PAKJY375010879999954105938<<",
         "86O1218F2802220PAK<<<<<<<<<<<4",
+        "MIRZA<<NADIA<<<<<<<<<<<<<<<<<<"
+      ],
+      "truth": {
+        "family": "nicop",
+        "identityNumber": "99999-5410593-8",
+        "name": "Nadia Mirza",
+        "nameUrdu": "نادیہ مرزا",
+        "givenNames": "Nadia",
+        "surname": "Mirza",
+        "relationType": "father",
+        "relationName": "Imran Mirza",
+        "relationNameUrdu": "عمران مرزا",
+        "gender": "F",
+        "countryOfStay": "Canada",
+        "dateOfBirth": "1986-01-21",
+        "dateOfIssue": "2018-02-22",
+        "dateOfExpiry": "2028-02-22",
+        "documentNumber": "JY3750108"
+      },
+      "expected": {
+        "status": "ok",
+        "valid": true,
+        "checks": {
+          "documentNumber": "valid",
+          "dateOfBirth": "valid",
+          "dateOfExpiry": "valid",
+          "composite": "valid"
+        },
+        "documentCode": "I",
+        "issuingState": "PAK",
+        "documentNumber": "JY3750108",
+        "optionalData1": "9999954105938<<",
+        "identityNumber": "99999-5410593-8",
+        "identityNumberStatus": "present",
+        "dateOfBirthRaw": "860121",
+        "dateOfBirth": "1986-01-21",
+        "sex": "F",
+        "dateOfExpiryRaw": "280222",
+        "dateOfExpiry": "2028-02-22",
+        "nationality": "PAK",
+        "optionalData2": "<<<<<<<<<<<",
+        "surname": "MIRZA",
+        "givenNames": [
+          "NADIA"
+        ],
+        "confirmable": true,
+        "corrected": [
+          "dateOfBirth"
+        ],
+        "identityNumberMatchesTruth": true
+      },
+      "corruption": {
+        "type": "ocr-O-for-0",
+        "field": "dateOfBirth"
+      }
+    },
+    {
+      "id": "mrz-042-ocr-S-in-dob-fix-fails-check",
+      "fictitious": true,
+      "kind": "mrz",
+      "family": "nicop",
+      "variants": [
+        "corrupted",
+        "ocr-S-for-1",
+        "ocr-fix-fails-check"
+      ],
+      "referenceDate": "2026-12-07",
+      "lines": [
+        "I<PAKJY375010879999954105938<<",
+        "86012S8F2802220PAK<<<<<<<<<<<4",
         "MIRZA<<NADIA<<<<<<<<<<<<<<<<<<"
       ],
       "truth": {
@@ -2635,8 +2706,8 @@
         "optionalData1": "9999954105938<<",
         "identityNumber": "99999-5410593-8",
         "identityNumberStatus": "present",
-        "dateOfBirthRaw": "86O121",
-        "dateOfBirth": null,
+        "dateOfBirthRaw": "860125",
+        "dateOfBirth": "1986-01-25",
         "sex": "F",
         "dateOfExpiryRaw": "280222",
         "dateOfExpiry": "2028-02-22",
@@ -2647,15 +2718,18 @@
           "NADIA"
         ],
         "confirmable": false,
+        "corrected": [
+          "dateOfBirth"
+        ],
         "identityNumberMatchesTruth": true
       },
       "corruption": {
-        "type": "ocr-O-for-0",
+        "type": "ocr-S-for-1",
         "field": "dateOfBirth"
       }
     },
     {
-      "id": "mrz-042-ocr-I-in-optional-id",
+      "id": "mrz-043-ocr-I-in-optional-id",
       "fictitious": true,
       "kind": "mrz",
       "family": "nicop",
@@ -2721,18 +2795,90 @@
       }
     },
     {
-      "id": "mrz-043-ocr-O-in-dob",
+      "id": "mrz-044-ocr-O-in-dob",
       "fictitious": true,
       "kind": "mrz",
       "family": "nicop",
       "variants": [
         "corrupted",
-        "ocr-O-for-0"
+        "ocr-O-for-0",
+        "ocr-positional-fix"
       ],
       "referenceDate": "2026-12-07",
       "lines": [
         "I<PAKUJ793680649999954360582<<",
         "89O3222F3509124PAK<<<<<<<<<<<4",
+        "QURESHI<<ZAINAB<SAIMA<<<<<<<<<"
+      ],
+      "truth": {
+        "family": "nicop",
+        "identityNumber": "99999-5436058-2",
+        "name": "Zainab Saima Qureshi",
+        "nameUrdu": "زینب صائمہ قریشی",
+        "givenNames": "Zainab Saima",
+        "surname": "Qureshi",
+        "relationType": "husband",
+        "relationName": "Ahmed Chaudhry",
+        "relationNameUrdu": "احمد چوہدری",
+        "gender": "F",
+        "countryOfStay": "United Arab Emirates",
+        "dateOfBirth": "1989-03-22",
+        "dateOfIssue": "2025-09-12",
+        "dateOfExpiry": "2035-09-12",
+        "documentNumber": "UJ7936806"
+      },
+      "expected": {
+        "status": "ok",
+        "valid": true,
+        "checks": {
+          "documentNumber": "valid",
+          "dateOfBirth": "valid",
+          "dateOfExpiry": "valid",
+          "composite": "valid"
+        },
+        "documentCode": "I",
+        "issuingState": "PAK",
+        "documentNumber": "UJ7936806",
+        "optionalData1": "9999954360582<<",
+        "identityNumber": "99999-5436058-2",
+        "identityNumberStatus": "present",
+        "dateOfBirthRaw": "890322",
+        "dateOfBirth": "1989-03-22",
+        "sex": "F",
+        "dateOfExpiryRaw": "350912",
+        "dateOfExpiry": "2035-09-12",
+        "nationality": "PAK",
+        "optionalData2": "<<<<<<<<<<<",
+        "surname": "QURESHI",
+        "givenNames": [
+          "ZAINAB",
+          "SAIMA"
+        ],
+        "confirmable": true,
+        "corrected": [
+          "dateOfBirth"
+        ],
+        "identityNumberMatchesTruth": true
+      },
+      "corruption": {
+        "type": "ocr-O-for-0",
+        "field": "dateOfBirth"
+      }
+    },
+    {
+      "id": "mrz-045-ocr-S-in-dob-fix-fails-check",
+      "fictitious": true,
+      "kind": "mrz",
+      "family": "nicop",
+      "variants": [
+        "corrupted",
+        "ocr-S-for-2",
+        "ocr-fix-fails-check"
+      ],
+      "referenceDate": "2026-12-07",
+      "lines": [
+        "I<PAKUJ793680649999954360582<<",
+        "89032S2F3509124PAK<<<<<<<<<<<4",
         "QURESHI<<ZAINAB<SAIMA<<<<<<<<<"
       ],
       "truth": {
@@ -2767,8 +2913,8 @@
         "optionalData1": "9999954360582<<",
         "identityNumber": "99999-5436058-2",
         "identityNumberStatus": "present",
-        "dateOfBirthRaw": "89O322",
-        "dateOfBirth": null,
+        "dateOfBirthRaw": "890325",
+        "dateOfBirth": "1989-03-25",
         "sex": "F",
         "dateOfExpiryRaw": "350912",
         "dateOfExpiry": "2035-09-12",
@@ -2780,15 +2926,18 @@
           "SAIMA"
         ],
         "confirmable": false,
+        "corrected": [
+          "dateOfBirth"
+        ],
         "identityNumberMatchesTruth": true
       },
       "corruption": {
-        "type": "ocr-O-for-0",
+        "type": "ocr-S-for-2",
         "field": "dateOfBirth"
       }
     },
     {
-      "id": "mrz-044-ocr-O-in-optional-id",
+      "id": "mrz-046-ocr-O-in-optional-id",
       "fictitious": true,
       "kind": "mrz",
       "family": "nicop",
@@ -2855,18 +3004,90 @@
       }
     },
     {
-      "id": "mrz-045-ocr-O-in-dob",
+      "id": "mrz-047-ocr-O-in-dob",
       "fictitious": true,
       "kind": "mrz",
       "family": "nicop",
       "variants": [
         "corrupted",
-        "ocr-O-for-0"
+        "ocr-O-for-0",
+        "ocr-positional-fix"
       ],
       "referenceDate": "2026-12-07",
       "lines": [
         "I<PAKMU969052819999972188143<<",
         "6O11055M3501265PAK<<<<<<<<<<<1",
+        "AKHTAR<<FARAZ<KAMRAN<<<<<<<<<<"
+      ],
+      "truth": {
+        "family": "nicop",
+        "identityNumber": "99999-7218814-3",
+        "name": "Faraz Kamran Akhtar",
+        "nameUrdu": "فراز کامران اختر",
+        "givenNames": "Faraz Kamran",
+        "surname": "Akhtar",
+        "relationType": "father",
+        "relationName": "Imran Akhtar",
+        "relationNameUrdu": "عمران اختر",
+        "gender": "M",
+        "countryOfStay": "Qatar",
+        "dateOfBirth": "1960-11-05",
+        "dateOfIssue": "2025-01-26",
+        "dateOfExpiry": "2035-01-26",
+        "documentNumber": "MU9690528"
+      },
+      "expected": {
+        "status": "ok",
+        "valid": true,
+        "checks": {
+          "documentNumber": "valid",
+          "dateOfBirth": "valid",
+          "dateOfExpiry": "valid",
+          "composite": "valid"
+        },
+        "documentCode": "I",
+        "issuingState": "PAK",
+        "documentNumber": "MU9690528",
+        "optionalData1": "9999972188143<<",
+        "identityNumber": "99999-7218814-3",
+        "identityNumberStatus": "present",
+        "dateOfBirthRaw": "601105",
+        "dateOfBirth": "1960-11-05",
+        "sex": "M",
+        "dateOfExpiryRaw": "350126",
+        "dateOfExpiry": "2035-01-26",
+        "nationality": "PAK",
+        "optionalData2": "<<<<<<<<<<<",
+        "surname": "AKHTAR",
+        "givenNames": [
+          "FARAZ",
+          "KAMRAN"
+        ],
+        "confirmable": true,
+        "corrected": [
+          "dateOfBirth"
+        ],
+        "identityNumberMatchesTruth": true
+      },
+      "corruption": {
+        "type": "ocr-O-for-0",
+        "field": "dateOfBirth"
+      }
+    },
+    {
+      "id": "mrz-048-ocr-B-in-dob-fix-fails-check",
+      "fictitious": true,
+      "kind": "mrz",
+      "family": "nicop",
+      "variants": [
+        "corrupted",
+        "ocr-B-for-5",
+        "ocr-fix-fails-check"
+      ],
+      "referenceDate": "2026-12-07",
+      "lines": [
+        "I<PAKMU969052819999972188143<<",
+        "60110B5M3501265PAK<<<<<<<<<<<1",
         "AKHTAR<<FARAZ<KAMRAN<<<<<<<<<<"
       ],
       "truth": {
@@ -2901,8 +3122,8 @@
         "optionalData1": "9999972188143<<",
         "identityNumber": "99999-7218814-3",
         "identityNumberStatus": "present",
-        "dateOfBirthRaw": "6O1105",
-        "dateOfBirth": null,
+        "dateOfBirthRaw": "601108",
+        "dateOfBirth": "1960-11-08",
         "sex": "M",
         "dateOfExpiryRaw": "350126",
         "dateOfExpiry": "2035-01-26",
@@ -2914,15 +3135,18 @@
           "KAMRAN"
         ],
         "confirmable": false,
+        "corrected": [
+          "dateOfBirth"
+        ],
         "identityNumberMatchesTruth": true
       },
       "corruption": {
-        "type": "ocr-O-for-0",
+        "type": "ocr-B-for-5",
         "field": "dateOfBirth"
       }
     },
     {
-      "id": "mrz-046-ocr-I-in-optional-id",
+      "id": "mrz-049-ocr-I-in-optional-id",
       "fictitious": true,
       "kind": "mrz",
       "family": "nicop",
@@ -2989,18 +3213,89 @@
       }
     },
     {
-      "id": "mrz-047-ocr-O-in-dob",
+      "id": "mrz-050-ocr-O-in-dob",
       "fictitious": true,
       "kind": "mrz",
       "family": "nicop",
       "variants": [
         "corrupted",
-        "ocr-O-for-0"
+        "ocr-O-for-0",
+        "ocr-positional-fix"
       ],
       "referenceDate": "2026-12-07",
       "lines": [
         "I<PAKXO915583719999938830314<<",
         "O611257F2908041PAK<<<<<<<<<<<9",
+        "AKHTAR<<SANA<<<<<<<<<<<<<<<<<<"
+      ],
+      "truth": {
+        "family": "nicop",
+        "identityNumber": "99999-3883031-4",
+        "name": "Sana Akhtar",
+        "nameUrdu": "ثنا اختر",
+        "givenNames": "Sana",
+        "surname": "Akhtar",
+        "relationType": "husband",
+        "relationName": "Usman Mirza",
+        "relationNameUrdu": "عثمان مرزا",
+        "gender": "F",
+        "countryOfStay": "Saudi Arabia",
+        "dateOfBirth": "2006-11-25",
+        "dateOfIssue": "2019-08-04",
+        "dateOfExpiry": "2029-08-04",
+        "documentNumber": "XO9155837"
+      },
+      "expected": {
+        "status": "ok",
+        "valid": true,
+        "checks": {
+          "documentNumber": "valid",
+          "dateOfBirth": "valid",
+          "dateOfExpiry": "valid",
+          "composite": "valid"
+        },
+        "documentCode": "I",
+        "issuingState": "PAK",
+        "documentNumber": "XO9155837",
+        "optionalData1": "9999938830314<<",
+        "identityNumber": "99999-3883031-4",
+        "identityNumberStatus": "present",
+        "dateOfBirthRaw": "061125",
+        "dateOfBirth": "2006-11-25",
+        "sex": "F",
+        "dateOfExpiryRaw": "290804",
+        "dateOfExpiry": "2029-08-04",
+        "nationality": "PAK",
+        "optionalData2": "<<<<<<<<<<<",
+        "surname": "AKHTAR",
+        "givenNames": [
+          "SANA"
+        ],
+        "confirmable": true,
+        "corrected": [
+          "dateOfBirth"
+        ],
+        "identityNumberMatchesTruth": true
+      },
+      "corruption": {
+        "type": "ocr-O-for-0",
+        "field": "dateOfBirth"
+      }
+    },
+    {
+      "id": "mrz-051-ocr-B-in-dob-fix-fails-check",
+      "fictitious": true,
+      "kind": "mrz",
+      "family": "nicop",
+      "variants": [
+        "corrupted",
+        "ocr-B-for-5",
+        "ocr-fix-fails-check"
+      ],
+      "referenceDate": "2026-12-07",
+      "lines": [
+        "I<PAKXO915583719999938830314<<",
+        "06112B7F2908041PAK<<<<<<<<<<<9",
         "AKHTAR<<SANA<<<<<<<<<<<<<<<<<<"
       ],
       "truth": {
@@ -3035,8 +3330,8 @@
         "optionalData1": "9999938830314<<",
         "identityNumber": "99999-3883031-4",
         "identityNumberStatus": "present",
-        "dateOfBirthRaw": "O61125",
-        "dateOfBirth": null,
+        "dateOfBirthRaw": "061128",
+        "dateOfBirth": "2006-11-28",
         "sex": "F",
         "dateOfExpiryRaw": "290804",
         "dateOfExpiry": "2029-08-04",
@@ -3047,15 +3342,18 @@
           "SANA"
         ],
         "confirmable": false,
+        "corrected": [
+          "dateOfBirth"
+        ],
         "identityNumberMatchesTruth": true
       },
       "corruption": {
-        "type": "ocr-O-for-0",
+        "type": "ocr-B-for-5",
         "field": "dateOfBirth"
       }
     },
     {
-      "id": "mrz-048-ocr-O-in-optional-id",
+      "id": "mrz-052-ocr-O-in-optional-id",
       "fictitious": true,
       "kind": "mrz",
       "family": "nicop",
@@ -3121,7 +3419,7 @@
       }
     },
     {
-      "id": "mrz-049-optional-field-without-id",
+      "id": "mrz-053-optional-field-without-id",
       "fictitious": true,
       "kind": "mrz",
       "family": "nicop",
@@ -3184,7 +3482,7 @@
       }
     },
     {
-      "id": "mrz-050-conflict-with-front",
+      "id": "mrz-054-conflict-with-front",
       "fictitious": true,
       "kind": "mrz",
       "family": "nicop",
@@ -3248,7 +3546,7 @@
       "pairsWithFront": "front-nicop-024-husband-spaces"
     },
     {
-      "id": "mrz-051-line-too-short",
+      "id": "mrz-055-line-too-short",
       "fictitious": true,
       "kind": "mrz",
       "family": "nicop",
@@ -3268,7 +3566,7 @@
       }
     },
     {
-      "id": "mrz-052-line-too-long",
+      "id": "mrz-056-line-too-long",
       "fictitious": true,
       "kind": "mrz",
       "family": "nicop",
@@ -3288,7 +3586,7 @@
       }
     },
     {
-      "id": "mrz-053-two-lines",
+      "id": "mrz-057-two-lines",
       "fictitious": true,
       "kind": "mrz",
       "family": "nicop",
@@ -3307,7 +3605,7 @@
       }
     },
     {
-      "id": "mrz-054-four-lines",
+      "id": "mrz-058-four-lines",
       "fictitious": true,
       "kind": "mrz",
       "family": "nicop",
@@ -3328,7 +3626,7 @@
       }
     },
     {
-      "id": "mrz-055-lowercase-char",
+      "id": "mrz-059-lowercase-char",
       "fictitious": true,
       "kind": "mrz",
       "family": "nicop",
@@ -3348,7 +3646,7 @@
       }
     },
     {
-      "id": "mrz-056-space-char",
+      "id": "mrz-060-space-char",
       "fictitious": true,
       "kind": "mrz",
       "family": "nicop",
@@ -3368,7 +3666,7 @@
       }
     },
     {
-      "id": "mrz-057-doc-number-overflow",
+      "id": "mrz-061-doc-number-overflow",
       "fictitious": true,
       "kind": "mrz",
       "family": "nicop",

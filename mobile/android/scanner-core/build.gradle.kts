@@ -34,8 +34,9 @@ tasks.test {
     systemProperty("pakdraw.testVectorsDir", vectorsDir)
     inputs.files(fileTree(vectorsDir)).withPropertyName("sharedTestVectors")
     // Synthetic OCR/MRZ fixtures from the PD-010 generator (fictitious only).
-    systemProperty(
-        "pakdraw.fixturesDir",
-        rootDir.resolve("../../../fixtures/synthetic").canonicalPath,
-    )
+    // Loaded in place by testing/Pd010Fixtures.kt and SyntheticFronts.kt (never copied); declared
+    // as inputs so a regenerated fixture set reruns the tests.
+    val fixturesDir = rootDir.resolve("../../../fixtures/synthetic").canonicalPath
+    systemProperty("pakdraw.fixturesDir", fixturesDir)
+    inputs.files(fileTree(fixturesDir)).withPropertyName("pd010SyntheticFixtures")
 }

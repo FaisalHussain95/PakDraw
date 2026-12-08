@@ -6,8 +6,9 @@ import pk.pakdraw.scanner.core.ocr.OcrBlock
 
 /**
  * Fictitious Smart CNIC / Smart NICOP OCR blocks following docs/card-layouts.md (values below
- * labels, two-column rows, ghost 5-digit number bottom-left). Test-only stand-in until the
- * PD-010 fixtures land in fixtures/synthetic/. Every value is invented; IDs start with 99999-.
+ * labels, two-column rows, ghost 5-digit number bottom-left). Supplementary generator: the PD-010
+ * fixtures in fixtures/synthetic/ are loaded by [Pd010Fixtures]. Every value is invented; IDs start
+ * with 99999-.
  */
 object SyntheticCards {
 

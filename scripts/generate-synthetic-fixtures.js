@@ -26,7 +26,7 @@ const path = require('path');
 const REPO_ROOT = path.resolve(__dirname, '..');
 const DEFAULT_OUT = path.join(REPO_ROOT, 'fixtures', 'synthetic');
 const DEFAULT_SEED = 20261207;
-const GENERATOR_VERSION = 1;
+const GENERATOR_VERSION = 2;
 const SCHEMA_VERSION = 1;
 // Reference date used to resolve 2-digit MRZ years (PD-015 AC3).
 const REFERENCE_DATE = '2026-12-07';
@@ -256,6 +256,22 @@ function resolveDob(yymmddStr, referenceIso) {
 }
 
 const replaceAt = (s, i, c) => s.slice(0, i) + c + s.slice(i + 1);
+
+/** True when YYMMDD is a real calendar date (any century; leap years by YY). */
+function isValidYymmdd(v) {
+  if (!/^\d{6}$/.test(v)) {
+    return false;
+  }
+  const yy = Number(v.slice(0, 2));
+  const mm = Number(v.slice(2, 4));
+  const dd = Number(v.slice(4, 6));
+  if (mm < 1 || mm > 12 || dd < 1) {
+    return false;
+  }
+  const leap = yy % 4 === 0; // 2000 is leap, 1900 is excluded by the DOB rule range
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return dd <= days[mm - 1];
+}
 const otherDigit = c => String((Number(c) + 5) % 10);
 
 // ---------------------------------------------------------------------------
@@ -642,7 +658,37 @@ function mrzForPerson(p, overrides = {}) {
   });
 }
 
-function mrzExpected(lines, p, extra = {}) {
+// PD-014 positional OCR fix (Td1MrzParser): a letter at a position ICAO 9303
+// fixes as numeric (DOB, expiry, check digits) is read as its look-alike digit
+// before the checks. The document number and optional data are never altered.
+const MRZ_TO_DIGIT = { O: '0', Q: '0', D: '0', I: '1', L: '1', Z: '2', S: '5', G: '6', B: '8' };
+const MRZ_NUMERIC = [
+  [0, [14], 'documentNumber'],
+  [1, [0, 1, 2, 3, 4, 5, 6], 'dateOfBirth'],
+  [1, [8, 9, 10, 11, 12, 13, 14], 'dateOfExpiry'],
+  [1, [29], 'composite'],
+];
+
+/** Lines after the positional fix, and the fields the fix touched. */
+function mrzPositionalFix(lines) {
+  const out = lines.map(l => l.split(''));
+  const corrected = [];
+  for (const [line, positions, field] of MRZ_NUMERIC) {
+    for (const k of positions) {
+      const d = MRZ_TO_DIGIT[out[line][k]];
+      if (d !== undefined) {
+        out[line][k] = d;
+        if (!corrected.includes(field)) {
+          corrected.push(field);
+        }
+      }
+    }
+  }
+  return { lines: out.map(a => a.join('')), corrected };
+}
+
+function mrzExpected(rawLines, p, extra = {}) {
+  const { lines, corrected } = mrzPositionalFix(rawLines);
   const checks = evaluateTd1Checks(lines);
   const valid = Object.values(checks).every(c => c === 'valid');
   const [l1, l2, l3] = lines;
@@ -680,6 +726,8 @@ function mrzExpected(lines, p, extra = {}) {
     givenNames: (giv || '').replace(/<+$/, '').split('<').filter(Boolean),
     // PD-015 AC4: nothing from an MRZ with a failed check is "confirmed".
     confirmable: valid,
+    // Fields changed by the positional fix (the parser reports them as corrected).
+    ...(corrected.length ? { corrected } : {}),
     ...(p ? { identityNumberMatchesTruth: idInOpt === p.identityNumber } : {}),
     ...extra,
   };
@@ -1028,7 +1076,13 @@ function generate(seed = DEFAULT_SEED) {
     }
   }
 
-  // --- OCR confusions inside the MRZ (checks then fail naturally)
+  // --- OCR confusions inside the MRZ.
+  // In the DOB (a numeric field), the parser's positional fix restores the
+  // look-alike digit, so the MRZ is valid with the DOB corrected
+  // (`ocr-positional-fix`). A letter whose look-alike digit is NOT the printed
+  // one is fixed to a wrong digit and fails the DOB check and the composite
+  // (`ocr-fix-fails-check`). In the optional data (never altered) the
+  // composite fails.
   for (const { p, lines } of validMrz.slice(6, 10)) {
     const [l1, l2, l3] = lines;
     let i = l2.slice(0, 6).search(/[01]/);
@@ -1037,17 +1091,52 @@ function generate(seed = DEFAULT_SEED) {
     }
     const c = l2[i] === '0' ? 'O' : 'I';
     const bad = [l1, replaceAt(l2, i, c), l3];
-    mrz.push(
-      mrzFixture(
-        mid(`ocr-${c}-in-dob`),
-        bad,
-        p,
-        ['corrupted', `ocr-${c}-for-${l2[i]}`],
-        {
-          corruption: { type: `ocr-${c}-for-${l2[i]}`, field: 'dateOfBirth' },
-        },
-      ),
+    const fixed = mrzFixture(
+      mid(`ocr-${c}-in-dob`),
+      bad,
+      p,
+      ['corrupted', `ocr-${c}-for-${l2[i]}`, 'ocr-positional-fix'],
+      {
+        corruption: { type: `ocr-${c}-for-${l2[i]}`, field: 'dateOfBirth' },
+      },
     );
+    if (!fixed.expected.valid || fixed.expected.dateOfBirth !== p.dateOfBirth) {
+      throw new Error('generator bug: positional fix must restore the DOB');
+    }
+    mrz.push(fixed);
+    {
+      // Day units digit read as a letter whose look-alike is another digit.
+      const k = 5;
+      const letter = ['S', 'B', 'G', 'Z'].find(
+        L =>
+          MRZ_TO_DIGIT[L] !== l2[k] &&
+          isValidYymmdd(l2.slice(0, k) + MRZ_TO_DIGIT[L]),
+      );
+      if (!letter) {
+        throw new Error('generator bug: no letter gives a valid wrong DOB');
+      }
+      const wrong = [l1, replaceAt(l2, k, letter), l3];
+      const fx = mrzFixture(
+        mid(`ocr-${letter}-in-dob-fix-fails-check`),
+        wrong,
+        p,
+        ['corrupted', `ocr-${letter}-for-${l2[k]}`, 'ocr-fix-fails-check'],
+        {
+          corruption: {
+            type: `ocr-${letter}-for-${l2[k]}`,
+            field: 'dateOfBirth',
+          },
+        },
+      );
+      if (
+        fx.expected.valid ||
+        fx.expected.checks.dateOfBirth !== 'invalid' ||
+        !(fx.expected.corrected || []).includes('dateOfBirth')
+      ) {
+        throw new Error('generator bug: fix-fails-check must fail the DOB check');
+      }
+      mrz.push(fx);
+    }
     i = 15 + l1.slice(15, 28).search(/[01]/);
     if (i >= 15) {
       const c1 = l1[i] === '0' ? 'O' : 'I';
@@ -1200,7 +1289,12 @@ function generate(seed = DEFAULT_SEED) {
         .length,
       backs: backs.length,
       mrz: mrz.length,
-      mrzValid: mrz.filter(x => x.expected.valid === true).length,
+      // Clean valid MRZs (the PD-027 sweep set); OCR-fixed ones counted apart.
+      mrzValid: mrz.filter(
+        x => x.expected.valid === true && !x.variants.includes('corrupted'),
+      ).length,
+      mrzOcrFixed: mrz.filter(x => x.variants.includes('ocr-positional-fix'))
+        .length,
     },
     files: ['names.json', 'fronts.json', 'backs.json', 'mrz.json'],
   };

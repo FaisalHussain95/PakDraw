@@ -17,6 +17,12 @@ import pk.pakdraw.scanner.core.text.ScriptNormalizer
  * So a 12-digit serial is never padded to 13 with a neighbouring digit (`123456789012 3` has a
  * space-only separator at a non-ID boundary), and the 5-digit ghost number alone never matches.
  * Runs longer than 13 digits are rejected. No letter/digit substitution happens here.
+ *
+ * **MRZ lines are never a source** ([looksLikeMrzLine]): on a NICOP back the MRZ line 1 holds the
+ * ID in its optional data. Without this rule the ID run is usually rejected only because the
+ * document check digit touches it (a 14+ digit run); one OCR space there would make it a
+ * candidate, and an MRZ-derived `BACK` read would then "confirm" the MRZ. MRZ digits reach the ID
+ * consensus only through [IdConsensus.onMrz].
  */
 object IdCandidateFinder {
 
@@ -77,6 +83,33 @@ object IdCandidateFinder {
     return out
   }
 
+  /**
+   * A TD1 MRZ line as OCR gives it: spaces ignored, at least [MRZ_MIN_LENGTH] characters, only
+   * `A–Z`, `0–9` and `<`, and at least one `<` filler (every TD1 line 1 has one: `I<PAK…` and the
+   * optional-data filler). Printed ID blocks have a dash or fewer characters and never `<`.
+   * Residual risk: an MRZ line whose every `<` was misread as a letter is not caught here (the
+   * MRZ locator would not find it either); its ID run is then still glued to the check digit.
+   */
+  fun looksLikeMrzLine(text: String): Boolean {
+    var n = 0
+    var filler = false
+    for (c in text) {
+      when {
+        c == ' ' -> {}
+        c == '<' -> {
+          filler = true
+          n++
+        }
+        c in 'A'..'Z' || c in '0'..'9' -> n++
+        else -> return false
+      }
+    }
+    return filler && n >= MRZ_MIN_LENGTH
+  }
+
+  /** TD1 lines are 30; the PD-027 locator tolerates 28–32. Lower bound with OCR drops. */
+  private const val MRZ_MIN_LENGTH = 25
+
   private class Run(val start: Int, val end: Int) {
     val length: Int
       get() = end - start
@@ -85,6 +118,7 @@ object IdCandidateFinder {
   /** Separator between run k-1 and run k: 0 = none/adjacent, 1 = spaces only, 2 = has a dash. */
   private fun collect(raw: String, blockIndex: Int, box: Box, out: MutableList<Candidate>) {
     if (raw.length < 13) return
+    if (looksLikeMrzLine(raw)) return
     val s = ScriptNormalizer.foldDigitsAndDashes(raw)
     val folded = s != raw
 

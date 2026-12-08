@@ -1,7 +1,7 @@
 {
   "fictitious": true,
   "schemaVersion": 1,
-  "generatorVersion": 1,
+  "generatorVersion": 2,
   "seed": 20261207,
   "referenceDate": "2026-12-07",
   "card": {
@@ -13,8 +13,9 @@
     "frontsClean": 36,
     "frontsCorrupted": 14,
     "backs": 26,
-    "mrz": 57,
-    "mrzValid": 18
+    "mrz": 61,
+    "mrzValid": 18,
+    "mrzOcrFixed": 4
   },
   "files": [
     "names.json",

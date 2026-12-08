@@ -95,7 +95,10 @@ class IdCandidateFinderTest {
     assertEquals(180f, c.box.right)
   }
 
-  /** PD-012 AC5 proxy over our synthetic set (PD-010 fixtures not on this branch yet). */
+  /**
+   * Supplementary (in-test generator [SyntheticCards]). The PD-012 AC5 evidence is
+   * [IdCandidateFinderFixturesTest], which runs over the PD-010 fronts and backs files.
+   */
   @Test
   fun fullSyntheticSetHundredPercent() {
     var total = 0
