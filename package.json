@@ -21,12 +21,13 @@
     "scan:pii": "node scripts/scan-pii.js",
     "test:pii-logs": "node scripts/test-pii-logs.js",
     "check:no-signing-files": "node scripts/check-no-signing-files.js",
+    "check:scanner-file-io": "node scripts/check-scanner-file-io.js",
     "android:debug": "npm run android -w @pakdraw/mobile",
     "android:field": "cd mobile/android && ./gradlew :app:assembleField",
     "android:field:ci-test": "cd mobile/android && ./gradlew :app:assembleField -PpakdrawCiUnsignedField=true",
     "android:unit": "cd mobile/android && ./gradlew -p scanner-core test && ./gradlew -p buildSrc test && ./gradlew :app:testDebugUnitTest",
     "android:field-deps": "cd mobile/android && ./gradlew -q :app:dependencies --configuration fieldRuntimeClasspath > ../../build-deps.txt && cd ../.. && node scripts/check-field-deps.js build-deps.txt",
-    "ci:js": "npm run lint && npm run format:check && npm run check:fictitious-data && npm run check:no-signing-files && npm test && npm run test:pii-logs",
+    "ci:js": "npm run lint && npm run format:check && npm run check:fictitious-data && npm run check:no-signing-files && npm run check:scanner-file-io && npm test && npm run test:pii-logs",
     "ci:android": "npm run android:unit && npm run android:field:ci-test && npm run check:field-manifest && npm run android:field-deps"
   },
   "devDependencies": {
