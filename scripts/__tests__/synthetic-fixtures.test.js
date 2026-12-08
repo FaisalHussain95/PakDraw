@@ -22,6 +22,7 @@ const fronts = load('fronts.json').fixtures;
 const backs = load('backs.json').fixtures;
 const mrz = load('mrz.json').fixtures;
 const names = load('names.json');
+const index = load('index.json');
 
 // Independent ICAO 9303 oracle.
 function cd(s) {
@@ -212,9 +213,22 @@ test('AC2: backs include the 12-digit serial and repeat the ID', () => {
   }
 });
 
+// Independent oracle of the PD-014 positional OCR fix: look-alike letters at
+// numeric ICAO positions (line 1: 14; line 2: 0-6, 8-14, 29) read as digits.
+function positionalFix([l1, l2, l3]) {
+  const map = { O: '0', Q: '0', D: '0', I: '1', L: '1', Z: '2', S: '5', G: '6', B: '8' };
+  const fix = (l, positions) =>
+    [...l].map((c, k) => (positions.includes(k) && map[c]) || c).join('');
+  const l2pos = [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 29];
+  return [fix(l1, [14]), fix(l2, l2pos), l3];
+}
+
 test('AC3: valid MRZ fixtures pass every ICAO check (independent oracle)', () => {
-  const valid = mrz.filter(m => m.expected.valid === true);
+  const valid = mrz.filter(
+    m => m.expected.valid === true && !m.variants.includes('corrupted'),
+  );
   assert.ok(valid.length >= 12);
+  assert.equal(valid.length, index.counts.mrzValid);
   for (const m of valid) {
     assert.equal(m.lines.length, 3);
     m.lines.forEach(l => assert.equal(l.length, 30));
@@ -225,6 +239,29 @@ test('AC3: valid MRZ fixtures pass every ICAO check (independent oracle)', () =>
       m.id,
     );
     assert.deepEqual(m.expected.checks, checks(m.lines));
+  }
+});
+
+test('MRZ OCR in the DOB: positional fix restores it (valid, corrected) or fails the check', () => {
+  const fixed = mrz.filter(m => m.variants.includes('ocr-positional-fix'));
+  const failing = mrz.filter(m => m.variants.includes('ocr-fix-fails-check'));
+  assert.ok(fixed.length >= 1 && failing.length >= 1);
+  assert.equal(fixed.length, index.counts.mrzOcrFixed);
+  for (const m of fixed) {
+    assert.notDeepEqual(checks(m.lines), m.expected.checks, `${m.id}: raw lines must fail`);
+    assert.deepEqual(checks(positionalFix(m.lines)), m.expected.checks, m.id);
+    assert.equal(m.expected.valid, true, m.id);
+    assert.deepEqual(m.expected.corrected, ['dateOfBirth'], m.id);
+    assert.equal(m.expected.dateOfBirth, m.truth.dateOfBirth, m.id);
+  }
+  for (const m of failing) {
+    const c = checks(positionalFix(m.lines));
+    assert.deepEqual(m.expected.checks, c, m.id);
+    assert.equal(c.dateOfBirth, 'invalid', m.id);
+    assert.equal(m.expected.valid, false, m.id);
+    assert.equal(m.expected.confirmable, false, m.id);
+    assert.deepEqual(m.expected.corrected, ['dateOfBirth'], m.id);
+    assert.notEqual(m.expected.dateOfBirth, m.truth.dateOfBirth, m.id);
   }
 });
 

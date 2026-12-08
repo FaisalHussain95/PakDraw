@@ -88,9 +88,16 @@ internal constructor(
     /** Parse duration for the PD-030 `parseMs` aggregate (integer only). */
     val parseNanos: Long,
 ) {
-  /** Adds this parse's ID read to [consensus] as one `front` read. */
-  fun feed(consensus: IdConsensus): IdConsensus.Snapshot =
-      consensus.onRead(IdSource.FRONT, idRead, idCorrected)
+  /** Frame key of this parse when fed without a frame: feeding it twice is still one read. */
+  private val readKey = IdConsensus.newInstanceKey()
+
+  /**
+   * Adds this parse's ID read to [consensus] as one `front` read. Pass the analysis/capture
+   * [frame] sequence (≥ 0) when known; reads of one frame count once (PD-027 AC9).
+   */
+  fun feed(consensus: IdConsensus, frame: Long = IdConsensus.NO_FRAME): IdConsensus.Snapshot =
+      consensus.onReadKeyed(IdSource.FRONT, idRead, idCorrected,
+          if (frame == IdConsensus.NO_FRAME) readKey else consensus.frame(frame))
 
   /**
    * Bridge-shaped fields ([FrontFields]). [identityNumber] must come from

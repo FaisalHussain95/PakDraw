@@ -8,7 +8,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import pk.pakdraw.scanner.core.testing.SyntheticMrz
 
-/** PD-014. All data fictitious: ICAO 9303 "Utopia" specimen and invented NICOP triplets. */
+/**
+ * PD-014. All data fictitious: ICAO 9303 "Utopia" specimen and invented NICOP triplets
+ * ([SyntheticMrz]). Supplementary for AC1/AC2: the evidence on the PD-010 `mrz.json` fixtures is
+ * [Td1MrzParserFixturesTest].
+ */
 class Td1MrzParserTest {
 
   private fun parsed(lines: List<String>): Td1Mrz =

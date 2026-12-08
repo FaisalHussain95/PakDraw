@@ -107,6 +107,7 @@ Corrupted fronts (`ocr-*` on the ID or DOB): `expected` is the **parser** outcom
 - Check digits: ICAO 9303, weights 7-3-1, `<` = 0, `A`=10 … `Z`=35. Composite over line 1 positions 6–30, line 2 positions 1–7, 9–15 and 19–29.
 - `dateOfBirth` uses the PD-015 AC3 rule: the latest date not after `referenceDate` (`261207` gives 2026-12-07, `261208` gives 1926-12-08). `dateOfExpiry` is `20YY`. Both are `null` when the raw value is not six digits (OCR confusion).
 - `confirmable: false` whenever any check fails (PD-015 AC4).
+- **Positional OCR fix (PD-014, generator v2).** `expected` models the parser: a look-alike letter (`O Q D`→0, `I L`→1, `Z`→2, `S`→5, `G`→6, `B`→8) at a position ICAO 9303 fixes as numeric (line 1: 14; line 2: DOB 0–6, expiry 8–14, composite 29) is read as that digit **before** the checks. `dateOfBirthRaw`/`dateOfExpiryRaw` are the fixed values, and `expected.corrected` (present only when a fix happened) lists the touched fields, e.g. `["dateOfBirth"]`. The document number and optional data are never fixed.
 - Structural fixtures carry only `{ status, valid: false, reason }` with `reason` in `line_length`, `line_count`, `charset`, `document_number_overflow`.
 
 ### Variant tags
@@ -127,10 +128,13 @@ Corrupted fronts (`ocr-*` on the ID or DOB): `expected` is the **parser** outcom
 | `valid`, `bad-check-<field>` | MRZ | PD-014 AC1, AC2 |
 | `identity-number-absent`, `conflict-with-front`, `dob-*` | MRZ | PD-015 AC2, AC3, AC5 |
 | `structure-*`, `unsupported-variant` | MRZ | PD-014 AC3, AC4 |
+| `ocr-positional-fix` | MRZ (`corrupted`, `status: ok`) | PD-014 AC2: letter in the DOB, the fix restores the printed digit, valid with `corrected` |
+| `ocr-fix-fails-check` | MRZ (`corrupted`, `invalid_checks`) | PD-014 AC2: letter whose look-alike is another digit, the DOB check and composite fail |
 | `corrupted`, `ocr-O-for-0`, `ocr-I-for-1`, `ocr-l-for-1`, `ocr-S-for-5`, `ocr-B-for-8`, `id-one-dash-missing` | fronts, MRZ | PD-011 AC3/AC4, PD-051 |
 
 ### Clean vs corrupted
 
 - **Clean** fixtures (`variants` contains `clean`, and every MRZ with `status: ok`): parsers must hit 100 % (PD-012 AC5, PD-017 AC3).
 - **Corrupted** fronts keep the true value in `truth`; `corruption.printed` is what the card "shows". The required outcome depends on the stage: PD-011 normalization must reject letters (`{ ok: false }`, no O→0 substitution), while fusion (PD-051, later) may recover the value. Never count a corrupted fixture as a clean miss.
-- Corrupted MRZ: `bad-check-<field>` fails **exactly one** check (for the three field checks the composite is recomputed so it stays valid). OCR-confusion MRZ fixtures (`ocr-O-for-0` …) fail the field check and/or the composite as listed in `expected.checks`.
+- Corrupted MRZ: `bad-check-<field>` fails **exactly one** check (for the three field checks the composite is recomputed so it stays valid). OCR-confusion MRZ fixtures (`ocr-O-for-0` …) are evaluated after the positional fix: in the optional-data ID they fail the composite; in the DOB they are either restored (`ocr-positional-fix`, valid, not part of the clean valid set) or fixed to a wrong digit (`ocr-fix-fails-check`, DOB check and composite fail), as listed in `expected.checks`.
+- `index.json` `counts.mrzValid` counts the clean valid MRZs only (`valid: true`, not `corrupted`); `counts.mrzOcrFixed` counts the `ocr-positional-fix` ones.

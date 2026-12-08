@@ -12,6 +12,8 @@ import pk.pakdraw.scanner.core.text.CardDate
 
 /**
  * PD-027 on fictitious Smart NICOP TD1 triplets (SyntheticMrz, PD-010 style; IDs 99999-).
+ * Supplementary for AC6/AC8: the sweep over the full PD-010 valid set is
+ * [Td1MrzLocatorFixturesSweepTest]; AC9 is [RepairedMrzConsensusTest].
  *
  * The optimized search is checked against an independent brute-force oracle: every insert of any
  * MRZ character / every delete, the PD-014 parser, the documented ICAO rules, and readings
@@ -408,12 +410,15 @@ class Td1MrzLocatorTest {
   // ---- NICOP mapping and privacy ----
 
   @Test
-  fun repairedMrzConfirmsAndMarksRepairedLinesCorrected() {
+  fun repairedMrzIsUncertainAndMarksRepairedLinesCorrected() {
     val good = fixtures[0]
     val r = assertIs<Td1Locate.Repaired>(Td1MrzLocator.locate(insert(good, 0, 0, 'K')))
     val id = NicopMrz.toIdentity(r.mrz, CardDate(2026, 12, 7))
     assertEquals("99999-1234567-1", id.identityNumber.value)
-    assertEquals(FieldStatus.CONFIRMED, id.identityNumber.status)
+    // PD-027 AC9: a repaired MRZ never confirms on its own (was CONFIRMED before the fix).
+    assertTrue(id.repaired)
+    assertEquals(FieldStatus.UNCERTAIN, id.identityNumber.status)
+    assertEquals(FieldStatus.UNCERTAIN, id.dateOfBirth.status)
     assertTrue(id.identityNumber.corrected)
     assertFalse(id.dateOfBirth.corrected)
   }

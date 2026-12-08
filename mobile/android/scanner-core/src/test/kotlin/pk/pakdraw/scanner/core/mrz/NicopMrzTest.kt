@@ -28,7 +28,8 @@ class NicopMrzTest {
   fun identityNumberFromOptionalFieldNotDocumentNumber() {
     val id = identity(SyntheticMrz.build(documentNumber = "AB1234567", optional1 = "9999912345671<"))
     assertEquals("99999-1234567-1", id.identityNumber.value)
-    assertEquals(FieldStatus.CONFIRMED, id.identityNumber.status)
+    // D-27: an MRZ alone may propose, never confirm.
+    assertEquals(FieldStatus.PROPOSED, id.identityNumber.status)
     assertEquals("AB1234567", id.documentNumber)
     assertNotEquals(id.documentNumber, id.identityNumber.value)
   }
@@ -50,14 +51,18 @@ class NicopMrzTest {
   }
 
   @Test
-  fun confirmedFieldsOnValidMrz() {
+  fun proposedNeverConfirmedFieldsOnValidMrz() {
     val id = identity(SyntheticMrz.build(dob = "900703", expiry = "310630", sex = 'F'))
     assertTrue(id.valid)
+    // D-27: check-covered fields of a valid MRZ alone are proposed (higher confidence), never
+    // confirmed; a second agreeing source is needed.
     assertEquals(CardDate(1990, 7, 3), id.dateOfBirth.value)
-    assertEquals(FieldStatus.CONFIRMED, id.dateOfBirth.status)
+    assertEquals(FieldStatus.PROPOSED, id.dateOfBirth.status)
+    assertEquals(NicopMrz.CONFIDENCE_CHECKED_VALID_MRZ, id.dateOfBirth.confidence)
     assertEquals(CardDate(2031, 6, 30), id.dateOfExpiry.value)
-    assertEquals(FieldStatus.CONFIRMED, id.dateOfExpiry.status)
-    // Not covered by any check digit: proposed, never confirmed.
+    assertEquals(FieldStatus.PROPOSED, id.dateOfExpiry.status)
+    assertTrue(id.identityNumber.confidence > id.sex.confidence)
+    // Not covered by any check digit: proposed, lower confidence.
     assertEquals(Sex.FEMALE, id.sex.value)
     assertEquals(FieldStatus.PROPOSED, id.sex.status)
     assertEquals("NOOR FICTIVE SAMPLE", id.name.value)
@@ -123,7 +128,7 @@ class NicopMrzTest {
     val id = identity(ocr)
     assertTrue(id.dateOfBirth.corrected)
     assertFalse(id.dateOfExpiry.corrected)
-    assertEquals(FieldStatus.CONFIRMED, id.dateOfBirth.status)
+    assertEquals(FieldStatus.PROPOSED, id.dateOfBirth.status) // D-27
   }
 
   @Test

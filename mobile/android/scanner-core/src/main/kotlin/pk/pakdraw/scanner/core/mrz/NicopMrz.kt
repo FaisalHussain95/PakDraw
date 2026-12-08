@@ -13,8 +13,18 @@ import pk.pakdraw.scanner.core.text.CardDate
  * - [identityNumber] comes only from a run of exactly 13 digits in line-1 optional data
  *   (docs/card-layouts.md; OQ-10 open for other families). It is never derived from, compared
  *   to or swapped with the 9-character [documentNumber].
- * - Fields are `confirmed` only when every check digit is valid (AC4). Check digits do not cover
- *   sex (line 2 pos 7) or the name (line 3), so those stay `proposed` even on a valid MRZ.
+ * - Owner decision D-27: **an MRZ alone may propose, never confirm.** On an exactly located MRZ
+ *   with every check digit valid, every field is `proposed`: the check-covered ones (ID, DOB,
+ *   expiry) with [CONFIDENCE_CHECKED_VALID_MRZ], sex and name (no check digit) with
+ *   [CONFIDENCE_UNCHECKED_VALID_MRZ]. ICAO TD1 check digits can pass on a misread (QA: same-line
+ *   insert+delete, 6 wrong IDs in 29,664 double edits), so `confirmed` needs a second agreeing
+ *   source: [pk.pakdraw.scanner.core.id.IdConsensus] for the ID (front + MRZ),
+ *   [pk.pakdraw.scanner.core.fusion.FieldReconciler] for the other fields (front + MRZ).
+ * - Any failed check digit: every field is `uncertain` (AC4: nothing confirmed).
+ * - PD-027 AC9: a *repaired* MRZ (located through a length repair) proves less still: every
+ *   field is `uncertain` ([CONFIDENCE_REPAIRED_MRZ]); in the ID consensus it is a supporting read.
+ * - `confirmed` means two sources agree. Neither it nor a valid check digit authenticates the card
+ *   (CLAUDE.md invariant, PLAN §4.C.4): the agent still confirms every value (PD-026 AC7).
  * - DOB century: the latest date that is not after the reference date (AC3). Expiry: 20YY.
  */
 class MrzIdentity
@@ -29,32 +39,51 @@ internal constructor(
     val name: Field<String>,
     val nationality: String,
     val checks: Td1Checks,
+    /**
+     * PD-027 AC9: the MRZ was located through a length repair. Its fields are at most
+     * `uncertain`, and [pk.pakdraw.scanner.core.id.IdConsensus] takes its ID as a supporting read
+     * only (it needs a front read to agree).
+     */
+    val repaired: Boolean = false,
 ) {
   val valid: Boolean
     get() = checks.allValid
 
-  override fun toString(): String = "MrzIdentity(valid=$valid, checks=$checks, values=<redacted>)"
+  /** Frame key when fed to the ID consensus without a frame: this result is one read. */
+  internal val readKey: Long = pk.pakdraw.scanner.core.id.IdConsensus.newInstanceKey()
+
+  override fun toString(): String =
+      "MrzIdentity(valid=$valid, repaired=$repaired, checks=$checks, values=<redacted>)"
 }
 
 object NicopMrz {
-  const val CONFIDENCE_CONFIRMED = 0.99
+  /** Check-digit-covered field of an exact, valid MRZ: `proposed` (D-27), not `confirmed`. */
+  const val CONFIDENCE_CHECKED_VALID_MRZ = 0.95
   const val CONFIDENCE_UNCHECKED_VALID_MRZ = 0.85
   const val CONFIDENCE_FAILED_MRZ = 0.4
+  /** Every field of a check-valid but repaired MRZ (PD-027 AC9): `uncertain`, with its value. */
+  const val CONFIDENCE_REPAIRED_MRZ = 0.6
 
   fun toIdentity(mrz: Td1Mrz, referenceDate: CardDate): MrzIdentity {
     val valid = mrz.valid
+    val repaired = mrz.repairs.isNotEmpty()
     val src = FieldSource.MRZ
 
     fun <T : Any> checked(value: T?, corrected: Boolean): Field<T> =
         when {
           value == null -> Field.missing(src)
-          valid -> Field(value, CONFIDENCE_CONFIRMED, FieldStatus.CONFIRMED, src, corrected)
+          valid && repaired ->
+              Field(value, CONFIDENCE_REPAIRED_MRZ, FieldStatus.UNCERTAIN, src, corrected)
+          // D-27: an MRZ alone may propose, never confirm.
+          valid -> Field(value, CONFIDENCE_CHECKED_VALID_MRZ, FieldStatus.PROPOSED, src, corrected)
           else -> Field(value, CONFIDENCE_FAILED_MRZ, FieldStatus.UNCERTAIN, src, corrected)
         }
 
     fun <T : Any> unchecked(value: T?, corrected: Boolean): Field<T> =
         when {
           value == null -> Field.missing(src)
+          valid && repaired ->
+              Field(value, CONFIDENCE_REPAIRED_MRZ, FieldStatus.UNCERTAIN, src, corrected)
           valid -> Field(value, CONFIDENCE_UNCHECKED_VALID_MRZ, FieldStatus.PROPOSED, src, corrected)
           else -> Field(value, CONFIDENCE_FAILED_MRZ, FieldStatus.UNCERTAIN, src, corrected)
         }
@@ -85,6 +114,7 @@ object NicopMrz {
                 fullName.ifEmpty { null }, mrz.correctedIn(MrzField.NAME) || mrz.repairedLine(2)),
         nationality = mrz.nationality,
         checks = mrz.checks,
+        repaired = repaired,
     )
   }
 
