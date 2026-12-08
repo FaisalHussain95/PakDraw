@@ -2,6 +2,9 @@
  * PD-020, owner decision (a): a fatal JS error resets the app to the
  * registration start screen, drops in-progress state, shows a neutral
  * notice, and a loop guard stops after more than 3 fatals in 60 s.
+ * PD-037: the agent flow starts on the PIN screen, so after a reset the
+ * agent unlocks first (a crash never skips the lock); the reset banner is
+ * the design's amber banner at the top of the Start screen.
  * Fictitious data only.
  */
 import React, { useState } from 'react';
@@ -16,6 +19,9 @@ import {
   WINDOW_MS,
 } from '../src/app/fatalReset';
 import { FATAL_STRINGS } from '../src/app/strings';
+import App from '../App';
+import { STRINGS } from '../src/i18n/strings';
+import { unlock } from '../test-utils/flow';
 
 const { act } = ReactTestRenderer;
 const FICTITIOUS_ID = '99999-1234567-1';
@@ -106,22 +112,34 @@ describe('AppRoot fatal reset', () => {
     return renderer;
   }
 
-  it('starts on the start screen without a notice', async () => {
+  const START = 'start-screen';
+  const PIN = 'pin-screen-agent';
+  const EN = STRINGS.en;
+
+  it('starts on the PIN screen, then the start screen without a notice', async () => {
     const renderer = await mount(createFatalResetController());
-    expect(renderer.root.findByProps({ testID: 'event-screen' })).toBeTruthy();
+    expect(renderer.root.findByProps({ testID: PIN })).toBeTruthy();
+    await unlock(renderer);
+    expect(renderer.root.findByProps({ testID: START })).toBeTruthy();
     expect(
       renderer.root.findAllByProps({ testID: 'fatal-reset-notice' }),
     ).toEqual([]);
   });
 
-  it('a fatal from the global handler remounts the start screen with the notice', async () => {
+  it('a fatal from the global handler remounts on the PIN screen, then the start screen shows the notice', async () => {
     const controller = createFatalResetController();
     const renderer = await mount(controller);
+    await unlock(renderer);
     const before = renderer.root.findByType(FatalBoundary).instance;
     await act(() => controller.reportFatal());
     expect(renderer.root.findByType(FatalBoundary).instance).not.toBe(before);
-    expect(renderer.root.findByProps({ testID: 'event-screen' })).toBeTruthy();
-    expect(allText(renderer)).toContain(FATAL_STRINGS.en.resetNotice);
+    // The reset never skips the lock.
+    expect(renderer.root.findByProps({ testID: PIN })).toBeTruthy();
+    expect(allText(renderer)).not.toContain(EN.errBody);
+    await unlock(renderer);
+    expect(renderer.root.findByProps({ testID: START })).toBeTruthy();
+    expect(allText(renderer)).toContain(EN.errTitle);
+    expect(allText(renderer)).toContain(EN.errBody);
 
     const notice = () =>
       renderer.root.findAll(
@@ -129,9 +147,25 @@ describe('AppRoot fatal reset', () => {
           n.props.testID === 'fatal-reset-notice' && typeof n.type !== 'string',
       )[0];
 
-    // Banner sits at the top of the start screen.
-    const bannerStyle = StyleSheet.flatten(notice().props.style);
-    expect(bannerStyle).toMatchObject({ position: 'absolute', top: 0 });
+    // Banner sits at the top of the start screen: its first element.
+    const findJson = (node, id) => {
+      if (!node || typeof node !== 'object') {
+        return null;
+      }
+      if (node.props && node.props.testID === id) {
+        return node;
+      }
+      for (const c of node.children || []) {
+        const hit = findJson(c, id);
+        if (hit) {
+          return hit;
+        }
+      }
+      return null;
+    };
+    const start = findJson(renderer.toJSON(), START);
+    const safeBox = start.children[0];
+    expect(safeBox.children[0].props.testID).toBe('fatal-reset-notice');
 
     // Tapping the body does not dismiss: the only pressable is the close button.
     const handlers = notice().findAll(
@@ -148,9 +182,9 @@ describe('AppRoot fatal reset', () => {
     expect(notice().props.onPress).toBeUndefined();
     const pressables = [close];
     const closeStyle = StyleSheet.flatten(close.props.style);
-    expect(closeStyle.minWidth).toBeGreaterThanOrEqual(48);
-    expect(closeStyle.minHeight).toBeGreaterThanOrEqual(48);
-    expect(allText(renderer)).toContain(FATAL_STRINGS.en.resetNotice);
+    expect(closeStyle.width).toBeGreaterThanOrEqual(48);
+    expect(closeStyle.height).toBeGreaterThanOrEqual(48);
+    expect(allText(renderer)).toContain(EN.errBody);
 
     await act(() => pressables[0].props.onPress());
     expect(
@@ -222,30 +256,32 @@ describe('AppRoot fatal reset', () => {
   it('through AppRoot: a render error resets to start, notice has no error content', async () => {
     const controller = createFatalResetController();
     const renderer = await mount(controller);
-    // Generation 1's start screen throws on every render (React retries a
+    // Generation 1's first screen throws on every render (React retries a
     // failed render, so a one-shot throw could be recovered without the
     // boundary). It stops once the boundary has reset to generation 2.
-    const EventScreen = require('../src/screens/EventScreen');
-    const original = EventScreen.default;
+    const PinScreen = require('../src/screens/agent/PinScreen');
+    const original = PinScreen.default;
     let throwing = true;
     controller.subscribe(() => {
       if (controller.getSnapshot().generation >= 2) {
         throwing = false;
       }
     });
-    const spy = jest.spyOn(EventScreen, 'default').mockImplementation(props => {
+    // PinScreen is a memo object, so the export is replaced, not spied.
+    const spy = jest.replaceProperty(PinScreen, 'default', props => {
       if (throwing) {
         throw new Error(ERROR_TEXT);
       }
-      return original(props);
+      return React.createElement(original, props);
     });
     await act(() => controller.reportFatal());
     expect(controller.getSnapshot().generation).toBe(2);
-    spy.mockRestore();
+    spy.restore();
+    await unlock(renderer);
     const text = allText(renderer);
-    expect(renderer.root.findByProps({ testID: 'event-screen' })).toBeTruthy();
-    expect(text).toContain(FATAL_STRINGS.en.resetNotice);
-    expect(text).toContain(FATAL_STRINGS.ur.resetNotice);
+    expect(renderer.root.findByProps({ testID: START })).toBeTruthy();
+    expect(text).toContain(EN.errTitle);
+    expect(text).toContain(EN.errBody);
     expect(text).not.toMatch(/99999|Fictitious|Render failed|Error|E_[A-Z]/);
     expect(controller.getSnapshot().locked).toBe(false);
   });
@@ -259,12 +295,10 @@ describe('AppRoot fatal reset', () => {
     expect(
       renderer.root.findByProps({ testID: 'fatal-locked-screen' }),
     ).toBeTruthy();
-    expect(renderer.root.findAllByProps({ testID: 'event-screen' })).toEqual(
-      [],
-    );
+    expect(renderer.root.findAllByProps({ testID: PIN })).toEqual([]);
     const text = allText(renderer);
-    expect(text).toContain(FATAL_STRINGS.en.lockedTitle);
-    expect(text).toContain(FATAL_STRINGS.ur.lockedBody);
+    expect(text).toContain(STRINGS.en.stopTitle);
+    expect(text).toContain(STRINGS.en.stopBody);
     expect(text).not.toMatch(/99999|Fictitious|Error|E_[A-Z]/);
   });
 });
@@ -301,52 +335,68 @@ describe('fatal reset texts (persona review)', () => {
     );
   });
 
-  it('banner: EN then UR (RTL), >= 20sp, no error content', async () => {
-    const controller = createFatalResetController();
-    const renderer = await render(<AppRoot controller={controller} />);
-    await act(() => controller.reportFatal());
-    const nodes = textNodes(renderer);
-    const en = nodes.find(n => n.text === FATAL_STRINGS.en.resetNotice);
-    const ur = nodes.find(n => n.text === FATAL_STRINGS.ur.resetNotice);
-    expect(en.style.fontSize).toBeGreaterThanOrEqual(20);
-    expect(ur.style).toMatchObject({
-      writingDirection: 'rtl',
-      textAlign: 'right',
-    });
-    expect(ur.style.fontSize).toBeGreaterThanOrEqual(20);
-    expect(nodes.indexOf(en)).toBeLessThan(nodes.indexOf(ur));
-    const banner = renderer.root.findAll(
-      n =>
-        n.props.testID === 'fatal-reset-notice' && typeof n.type !== 'string',
-    )[0];
-    for (const t of banner.findAllByType(Text)) {
-      expect([].concat(t.props.children).join('')).not.toMatch(
-        NO_ERROR_CONTENT,
+  it.each(['en', 'ur'])(
+    'banner (%s): one language, bold body size, UR RTL, no error content',
+    async lang => {
+      const renderer = await render(
+        <App lang={lang} fatalNotice onDismissFatalNotice={() => {}} />,
       );
-    }
-  });
+      await unlock(renderer);
+      const nodes = textNodes(renderer);
+      const other = lang === 'en' ? STRINGS.ur : STRINGS.en;
+      const title = nodes.find(n => n.text === STRINGS[lang].errTitle);
+      const body = nodes.find(n => n.text === STRINGS[lang].errBody);
+      expect(nodes.find(n => n.text === other.errBody)).toBeUndefined();
+      // Design body size: 18 sp EN, 19 sp UR, bold.
+      expect(body.style.fontSize).toBeGreaterThanOrEqual(18);
+      expect(title.style.fontSize).toBeGreaterThanOrEqual(18);
+      if (lang === 'ur') {
+        expect(body.style).toMatchObject({
+          writingDirection: 'rtl',
+          textAlign: 'right',
+        });
+      }
+      expect(nodes.indexOf(title)).toBeLessThan(nodes.indexOf(body));
+      const banner = renderer.root.findAll(
+        n =>
+          n.props.testID === 'fatal-reset-notice' && typeof n.type !== 'string',
+      )[0];
+      for (const t of banner.findAllByType(Text)) {
+        expect([].concat(t.props.children).join('')).not.toMatch(
+          NO_ERROR_CONTENT,
+        );
+      }
+    },
+  );
 
-  it('locked screen: both languages, UR RTL, no error content, no contact slot yet', async () => {
-    const renderer = await render(<FatalLockedScreen />);
-    const nodes = textNodes(renderer);
-    const texts = nodes.map(n => n.text);
-    expect(texts).toEqual(
-      expect.arrayContaining([
-        FATAL_STRINGS.en.lockedTitle,
-        FATAL_STRINGS.ur.lockedTitle,
-        FATAL_STRINGS.en.lockedBody,
-        FATAL_STRINGS.ur.lockedBody,
-      ]),
-    );
-    const ur = nodes.find(n => n.text === FATAL_STRINGS.ur.lockedBody);
-    expect(ur.style.writingDirection).toBe('rtl');
-    expect(texts.join('\n')).not.toMatch(NO_ERROR_CONTENT);
-    // No invented supervisor number: the slot is empty until event setup.
-    expect(
-      renderer.root.findAllByProps({ testID: 'supervisor-contact-slot' }),
-    ).toEqual([]);
-    expect(texts.join('\n')).not.toMatch(/[0-9]{4,}/);
-  });
+  it.each(['en', 'ur'])(
+    'locked screen (%s): design "Stopped" strings, one language, no action, no error content, no contact slot yet',
+    async lang => {
+      const renderer = await render(<FatalLockedScreen lang={lang} />);
+      const nodes = textNodes(renderer);
+      const texts = nodes.map(n => n.text);
+      const other = lang === 'en' ? 'ur' : 'en';
+      expect(texts).toEqual(
+        expect.arrayContaining([
+          STRINGS[lang].stopTitle,
+          STRINGS[lang].stopBody,
+        ]),
+      );
+      expect(texts).not.toContain(STRINGS[other].stopBody);
+      const body = nodes.find(n => n.text === STRINGS[lang].stopBody);
+      expect(body.style.writingDirection).toBe(lang === 'ur' ? 'rtl' : 'ltr');
+      // Loop lock: no button, the agent closes and reopens the app.
+      expect(
+        renderer.root.findAll(n => typeof n.props.onPress === 'function'),
+      ).toEqual([]);
+      expect(texts.join('\n')).not.toMatch(NO_ERROR_CONTENT);
+      // No invented supervisor number: the slot is empty until event setup.
+      expect(
+        renderer.root.findAllByProps({ testID: 'supervisor-contact-slot' }),
+      ).toEqual([]);
+      expect(texts.join('\n')).not.toMatch(/[0-9]{4,}/);
+    },
+  );
 
   it('locked screen: the supervisor contact slot renders a provided value LTR', async () => {
     // Fictitious placeholder for the test only, not shipped anywhere.
