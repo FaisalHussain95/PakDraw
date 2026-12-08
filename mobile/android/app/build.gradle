@@ -73,6 +73,8 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "0.0.1"
+        // Instrumented tests (PakStore DB, ADR-0005 §4/§10): fictitious data only.
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
         // `debug` is AGP's default: each developer's ~/.android/debug.keystore,
@@ -122,6 +124,10 @@ android {
     }
     testOptions {
         unitTests.returnDefaultValues = false
+        // Shared vectors (scripts/lib/pii-free-text-vectors.json) and source scans.
+        unitTests.all { test ->
+            test.systemProperty("pakdraw.repoRoot", rootProject.file("../..").canonicalPath)
+        }
     }
 }
 
@@ -160,6 +166,24 @@ androidComponents {
     beforeVariants(selector().withBuildType("release")) { variantBuilder ->
         variantBuilder.enable = false
     }
+    // ADR-0005 §3: the field APK ships armeabi-v7a and arm64-v8a only (x86 is for the
+    // emulator debug build). The RN plugin builds every ABI of reactNativeArchitectures
+    // and marks its own .so files `pickFirst` ("**/libreactnative.so"...), which beats
+    // `excludes`. So for field: CMake builds arm only, x86 paths are excluded, and the
+    // RN pickFirst patterns are narrowed to the arm paths. scripts/check-field-apk.js
+    // fails on any lib/x86* entry in the built field APK.
+    onVariants(selector().withBuildType("field")) { variant ->
+        def armAbis = ["armeabi-v7a", "arm64-v8a"]
+        variant.externalNativeBuild?.abiFilters?.set(armAbis)
+        variant.packaging.jniLibs.excludes.addAll(["lib/x86/**", "lib/x86_64/**"])
+        // RN's pickFirst set (NdkConfiguratorUtils, Hermes): it cannot be read while
+        // variants are configured, so it is restated here per arm ABI. If RN adds a
+        // library, packaging fails on the duplicate instead of shipping x86.
+        def rnPicks = ["libfbjni.so", "libreactnative.so", "libjsi.so", "libc++_shared.so",
+                       "libhermesvm.so", "libhermestooling.so"]
+        variant.packaging.jniLibs.pickFirsts.set(
+            armAbis.collectMany { abi -> rnPicks.collect { "lib/${abi}/${it}".toString() } })
+    }
 }
 
 dependencies {
@@ -175,5 +199,16 @@ dependencies {
     // Pure Kotlin scanner logic, resolved from the included build ../scanner-core.
     implementation("pk.pakdraw:scanner-core")
 
+    // PakStore (ADR-0005 §3): SQLCipher Community Edition, used only from Kotlin in
+    // pk.pakdraw.store. BSD-3-Clause, notice in assets/licenses/. Pinned AAR SHA-256
+    // (L4, Maven Central 2026-12-08):
+    //   ad958083ba8b8151a5323cea38ebe965537264fe86de744320760910dda4cc9a
+    // It moves into gradle/verification-metadata.xml with PD-094 (M10).
+    implementation("net.zetetic:sqlcipher-android:4.21.0")
+    implementation("androidx.sqlite:sqlite:2.7.0")
+
     testImplementation("junit:junit:4.13.2")
+
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }

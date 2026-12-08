@@ -22,20 +22,20 @@
  *                            (security review L2)
  *   DEPS-NO-NETWORK-CLIENT   retrofit / volley / cronet / firebase / gms ads
  *
- * Bundled ML Kit waiver (ADR-0006 §5, security review H2/L1), PROVISIONAL:
- * the bundled artifacts com.google.mlkit:text-recognition and
- * com.google.mlkit:barcode-scanning declare, in their POMs, the thin
- * play-services-mlkit-* artifact and the firebase-components /
- * firebase-encoders* registry. The waiver covers ONLY -common/API and
- * registry artifacts, never the thin artifacts themselves, and only when:
- *   - the bundled root and the waived artifact match the pinned versions
- *     (resolved version, after any Gradle "->" conflict arrow);
- *   - the line's DIRECT parent is that bundled root or a node already waived
- *     under the same root.
- * The pinned sets come from the published POMs and must be rebuilt from the
- * real `npm run android:field-deps` output (android-native-dev) before ML Kit
- * ships. Input without Gradle tree indentation has no ancestry and is always
- * checked strictly.
+ * Bundled ML Kit waiver (ADR-0006 §5, PD-022 AC1/AC2; security review of
+ * PakStore, rebuilt from the real graph docs/qa/mlkit-field-deps-graph.txt):
+ *   - exact "group:artifact:version" allowlist per pinned bundled root
+ *     (BUNDLED_MLKIT). No prefix or group waiver.
+ *   - every occurrence of a waived coordinate, "(*)" repeats included, must
+ *     have its pinned root among its ancestors; anywhere else it fails.
+ *   - its resolved version (after any Gradle "->" conflict arrow) must equal
+ *     the pinned one; a bump to another version fails.
+ *   - the ancestors between the root and the waived node must belong to the
+ *     ML Kit family groups (ML_KIT_PATH_GROUPS), so an unknown library under
+ *     the root cannot carry a waived artifact in (L1 probe).
+ *   - DEPS-NO-DOC-SCANNER and DEPS-NO-CODE-SCANNER are never waivable.
+ * Input without Gradle tree indentation has no ancestry and is always checked
+ * strictly.
  *
  * Note: OkHttp (com.squareup.okhttp3) is NOT flagged: react-android depends on
  * it for the dev server and fetch. In the field build it is inert because the
@@ -61,23 +61,40 @@ const RULES = [
   },
   {
     rule: 'DEPS-NO-NETWORK-CLIENT',
-    re: /(com\.squareup\.retrofit2:|com\.android\.volley:|org\.chromium\.net:|com\.google\.firebase:[\w.-]+|com\.google\.android\.gms:play-services-ads)/,
+    re: /(com\.squareup\.retrofit2:|com\.android\.volley:|org\.chromium\.net:|com\.google\.firebase:[\w.-]+|com\.google\.android\.datatransport:transport-[\w.-]+|com\.google\.android\.gms:play-services-ads)/,
   },
 ];
 
-const FIREBASE_REGISTRY = [
+/** Waivable for both roots: ML Kit's registry and usage-reporting (D-41). */
+const SHARED_WAIVED = [
   'com.google.firebase:firebase-components:16.1.0',
+  'com.google.firebase:firebase-annotations:16.0.0',
   'com.google.firebase:firebase-encoders:16.1.0',
   'com.google.firebase:firebase-encoders-json:17.1.0',
+  'com.google.android.datatransport:transport-api:2.2.1',
+  'com.google.android.datatransport:transport-runtime:2.2.6',
+  'com.google.android.datatransport:transport-backend-cct:2.3.3',
 ];
-/** Pinned bundled root "group:artifact:version" → pinned waivable children. */
+/** Pinned bundled root "group:artifact:version" -> exact waivable coordinates. */
 const BUNDLED_MLKIT = {
   'com.google.mlkit:text-recognition:16.0.1': new Set([
+    'com.google.android.gms:play-services-mlkit-text-recognition:19.0.1',
     'com.google.android.gms:play-services-mlkit-text-recognition-common:19.1.0',
-    ...FIREBASE_REGISTRY,
+    ...SHARED_WAIVED,
   ]),
-  'com.google.mlkit:barcode-scanning:17.3.0': new Set([...FIREBASE_REGISTRY]),
+  'com.google.mlkit:barcode-scanning:17.3.0': new Set([
+    'com.google.android.gms:play-services-mlkit-barcode-scanning:18.3.1',
+    ...SHARED_WAIVED,
+  ]),
 };
+/** Groups allowed between a pinned root and a waived node. */
+const ML_KIT_PATH_GROUPS = new Set([
+  'com.google.mlkit',
+  'com.google.android.gms',
+  'com.google.firebase',
+  'com.google.android.datatransport',
+  'com.google.android.odml',
+]);
 /** Rules the waiver may lift. Never DOC- or CODE-SCANNER. */
 const WAIVABLE = new Set(['DEPS-NO-UNBUNDLED-MLKIT', 'DEPS-NO-NETWORK-CLIENT']);
 
@@ -99,6 +116,26 @@ function resolvedCoord(entry) {
   return `${m[1]}:${m[2]}:${version}`;
 }
 
+const groupOf = coord => coord.split(':')[0];
+
+/**
+ * True if the node at the top of `stack` is waived: its pinned root is an
+ * ancestor, it is in that root's exact list, and every node in between is
+ * from an ML Kit family group.
+ */
+function isWaived(stack, coord) {
+  for (let i = stack.length - 2; i >= 0; i -= 1) {
+    const anc = stack[i];
+    if (BUNDLED_MLKIT[anc]) {
+      return BUNDLED_MLKIT[anc].has(coord);
+    }
+    if (!ML_KIT_PATH_GROUPS.has(groupOf(anc))) {
+      return false;
+    }
+  }
+  return false;
+}
+
 /**
  * @param {string} text Gradle dependency tree output
  * @returns {{ rule: string, detail: string }[]}
@@ -106,7 +143,7 @@ function resolvedCoord(entry) {
 function checkFieldDeps(text) {
   const violations = [];
   const seen = new Set();
-  /** @type {{ coord: string, root: string|null }[]} nodes by depth */
+  /** @type {string[]} resolved coordinates by depth */
   const stack = [];
   for (const line of text.split(/\r?\n/)) {
     const tree = line.match(TREE_LINE);
@@ -115,17 +152,8 @@ function checkFieldDeps(text) {
       const depth = Math.floor(tree[1].length / 5);
       stack.length = depth;
       const coord = resolvedCoord(tree[2]);
-      const parent = depth > 0 ? stack[depth - 1] : null;
-      // root: the bundled root this node is waived under (or is), else null
-      let root = BUNDLED_MLKIT[coord] ? coord : null;
-      if (!root && parent) {
-        const r = parent.root;
-        if (r && BUNDLED_MLKIT[r].has(coord)) {
-          root = r;
-          waived = true;
-        }
-      }
-      stack[depth] = { coord, root };
+      stack[depth] = coord;
+      waived = isWaived(stack, coord);
     }
     for (const { rule, re } of RULES) {
       const m = line.match(re);

@@ -41,40 +41,86 @@ test('DEPS-NO-NETWORK-CLIENT', () => {
   );
 });
 
-// PROVISIONAL (security review H2): built from the published POMs of
-// text-recognition 16.0.1 and barcode-scanning 17.3.0, not from a resolved
-// graph. android-native-dev replaces it with the real `android:field-deps`
-// output before ML Kit ships.
-const PLANNED = `fieldRuntimeClasspath - Runtime classpath of '/field'.
-+--- com.facebook.react:react-android:0.88.2
-|    \\--- com.squareup.okhttp3:okhttp:4.12.0
-+--- com.google.mlkit:text-recognition:16.0.1
-|    +--- com.google.android.gms:play-services-mlkit-text-recognition:19.0.1
-|    |    \\--- com.google.android.gms:play-services-mlkit-text-recognition-common:19.1.0
-|    |         +--- com.google.firebase:firebase-components:16.1.0
-|    |         \\--- com.google.firebase:firebase-encoders-json:17.1.0
-|    \\--- com.google.mlkit:text-recognition-bundled-common:17.0.0
-+--- com.google.mlkit:barcode-scanning:17.3.0
-|    +--- com.google.android.gms:play-services-mlkit-barcode-scanning:18.3.1
-|    |    \\--- com.google.firebase:firebase-components:16.1.0 (*)
-|    \\--- com.google.mlkit:vision-common:17.3.0
-+--- com.google.zxing:core:3.5.4
-+--- net.zetetic:sqlcipher-android:4.21.0
-|    \\--- androidx.sqlite:sqlite:2.7.0
-\\--- androidx.camera:camera-camera2:1.5.0`;
+const fs = require('fs');
+const path = require('path');
+
+const REAL_GRAPH = fs.readFileSync(
+  path.join(__dirname, '../../docs/qa/mlkit-field-deps-graph.txt'),
+  'utf8',
+);
 
 const details = v => v.map(x => `${x.rule} ${x.detail}`);
 
-test('provisional planned graph: the thin ML Kit artifacts are NOT waived', () => {
-  // Expected to fail until the real graph shows the thin artifacts are absent
-  // (or a reviewed decision says otherwise, ADR-0006 §5).
-  assert.deepEqual(details(checkFieldDeps(PLANNED)), [
+test('the real resolved ML Kit graph (PD-022 AC6) passes with the exact waiver', () => {
+  assert.ok(REAL_GRAPH.includes('com.google.mlkit:text-recognition:16.0.1'));
+  assert.ok(REAL_GRAPH.includes('play-services-mlkit-barcode-scanning:18.3.1'));
+  assert.deepEqual(checkFieldDeps(REAL_GRAPH), []);
+});
+
+test('waiver: a waived artifact under a foreign root fails', () => {
+  const g = `${CLEAN}
+\\--- some.lib:ocr:1.0
+     +--- com.google.android.gms:play-services-mlkit-text-recognition:19.0.1
+     \\--- com.google.firebase:firebase-components:16.1.0`;
+  assert.deepEqual(details(checkFieldDeps(g)), [
     'DEPS-NO-UNBUNDLED-MLKIT com.google.android.gms:play-services-mlkit-text-recognition',
-    'DEPS-NO-UNBUNDLED-MLKIT com.google.android.gms:play-services-mlkit-text-recognition-common',
     'DEPS-NO-NETWORK-CLIENT com.google.firebase:firebase-components',
-    'DEPS-NO-NETWORK-CLIENT com.google.firebase:firebase-encoders-json',
-    'DEPS-NO-UNBUNDLED-MLKIT com.google.android.gms:play-services-mlkit-barcode-scanning',
   ]);
+});
+
+test('waiver: a thin artifact passes only under its own root', () => {
+  const ok = `${CLEAN}
+\\--- com.google.mlkit:barcode-scanning:17.3.0
+     \\--- com.google.android.gms:play-services-mlkit-barcode-scanning:18.3.1`;
+  assert.deepEqual(checkFieldDeps(ok), []);
+  const other = `${CLEAN}
+\\--- com.google.mlkit:barcode-scanning:17.3.0
+     \\--- com.google.android.gms:play-services-mlkit-text-recognition:19.0.1`;
+  assert.deepEqual(details(checkFieldDeps(other)), [
+    'DEPS-NO-UNBUNDLED-MLKIT com.google.android.gms:play-services-mlkit-text-recognition',
+  ]);
+});
+
+test('waiver: a (*) repeat outside a pinned root fails', () => {
+  const g = `${CLEAN}
++--- com.google.mlkit:text-recognition:16.0.1
+|    \\--- com.google.firebase:firebase-encoders:16.1.0
+\\--- some.lib:x:1.0
+     \\--- com.google.firebase:firebase-encoders:16.1.0 (*)`;
+  assert.deepEqual(details(checkFieldDeps(g)), [
+    'DEPS-NO-NETWORK-CLIENT com.google.firebase:firebase-encoders',
+  ]);
+});
+
+test('datatransport is a network client, waived only under a pinned root (AC2)', () => {
+  const outside = `${CLEAN}
+\\--- some.lib:x:1.0
+     \\--- com.google.android.datatransport:transport-runtime:2.2.6`;
+  assert.deepEqual(details(checkFieldDeps(outside)), [
+    'DEPS-NO-NETWORK-CLIENT com.google.android.datatransport:transport-runtime',
+  ]);
+  const top = `${CLEAN}\n+--- com.google.android.datatransport:transport-api:2.2.1`;
+  assert.deepEqual(details(checkFieldDeps(top)), [
+    'DEPS-NO-NETWORK-CLIENT com.google.android.datatransport:transport-api',
+  ]);
+  const under = `${CLEAN}
+\\--- com.google.mlkit:text-recognition:16.0.1
+     \\--- com.google.mlkit:common:18.11.0
+          \\--- com.google.android.datatransport:transport-runtime:2.2.5 -> 2.2.6`;
+  assert.deepEqual(checkFieldDeps(under), []);
+});
+
+test('waiver: a version bump away from the pin fails', () => {
+  for (const entry of [
+    'com.google.android.datatransport:transport-runtime:2.2.6 -> 2.3.0',
+    'com.google.firebase:firebase-components:16.2.0',
+    'com.google.android.gms:play-services-mlkit-text-recognition:19.0.2',
+  ]) {
+    const g = `${CLEAN}
+\\--- com.google.mlkit:text-recognition:16.0.1
+     \\--- ${entry}`;
+    assert.equal(checkFieldDeps(g).length, 1, entry);
+  }
 });
 
 test('SQLCipher, ZXing core and CameraX pass', () => {
@@ -97,15 +143,6 @@ test('waiver: pinned -common and registry directly below the bundled root pass',
 \\--- com.google.mlkit:barcode-scanning:17.3.0
      \\--- com.google.firebase:firebase-components:16.1.0 (*)`;
   assert.deepEqual(checkFieldDeps(g), []);
-});
-
-test('waiver: thin artifact below its bundled root still fails', () => {
-  const g = `${CLEAN}
-\\--- com.google.mlkit:barcode-scanning:17.3.0
-     \\--- com.google.android.gms:play-services-mlkit-barcode-scanning:18.3.1`;
-  assert.deepEqual(details(checkFieldDeps(g)), [
-    'DEPS-NO-UNBUNDLED-MLKIT com.google.android.gms:play-services-mlkit-barcode-scanning',
-  ]);
 });
 
 test('L1 probe: text-recognition -> evil:lib -> firebase-encoders-json fails', () => {
