@@ -10,7 +10,8 @@
  * Files checked (Kotlin/Java):
  * - every non-test source set of the app, mobile/android/app/src/<set>/{java,kotlin}
  *   (main, debug, field, ...; test* and androidTest* may use temp dirs), when the
- *   file declares `package pk.pakdraw.scanner[.*]` or lives under pk/pakdraw/scanner/;
+ *   file declares `package pk.pakdraw.{scanner,refs,keys}[.*]` or lives under
+ *   pk/pakdraw/{scanner,refs,keys}/;
  * - all of mobile/android/scanner-core/src/main (pure, no I/O by design).
  * Allowed: mobile/android/app/src/main/java/pk/pakdraw/scanner/ScannerStorage.kt
  *
@@ -36,10 +37,29 @@
  *   SCAN-IO-KOTLIN    writeBytes( / writeText( / appendBytes( / appendText( /
  *                     outputStream( / bufferedWriter( / printWriter( / .writer( /
  *                     copyTo( / copyRecursively(
- *   SCAN-IO-IMPORT    reference to any pk.pakdraw.* package outside pk.pakdraw.scanner
- *                     (import or fully-qualified), so a helper in another package
- *                     cannot do the I/O. pk.pakdraw.scanner.* is allowed because this
- *                     guard checks all of it (scanner-core included).
+ *   SCAN-IO-SQLCIPHER net.zetetic.* (SQLCipher is PakStore's, ADR-0005 §2, M7)
+ *   SCAN-IO-IMPORT    reference to any pk.pakdraw.* package outside pk.pakdraw.scanner,
+ *                     pk.pakdraw.refs and pk.pakdraw.keys (import or fully-qualified),
+ *                     so a helper in another package (pk.pakdraw.store, .event, .auth,
+ *                     .app ...) cannot do the I/O. The three allowed packages are
+ *                     checked by this guard in full (ADR-0004 §16, M7: refs and keys do
+ *                     no file I/O), scanner-core included.
+ *
+ * App-wide storage boundary (ADR-0005 §2, ADR-0004 §16 M7), every non-test source
+ * of the app module (checkAppStorageBoundary):
+ *   STORE-NO-BACKUP-DIR  noBackupFilesDir / getNoBackupFilesDir outside
+ *                        pk/pakdraw/store/ (only PakStore touches it)
+ *   STORE-SQLCIPHER      net.zetetic.* outside pk/pakdraw/store/
+ *   STORE-ANDROID-SQLITE android.database.sqlite.* outside pk/pakdraw/store/ (review L6)
+ *   STORE-SHARED-PREFS   SharedPreferences / getSharedPreferences / PreferenceManager
+ *                        outside pk/pakdraw/store/, except files listed by exact path
+ *                        in SHARED_PREFS_ALLOWED (none today) (L6)
+ *   STORE-FILE-OUTPUT    openFileOutput outside pk/pakdraw/store/ (L6)
+ *   STORE-DATABASE-PATH  getDatabasePath outside pk/pakdraw/store/ (L6)
+ *   STORE-SQLITE-CONFIG  setForeignKeyConstraintsEnabled / setLocale /
+ *                        enableWriteAheadLogging anywhere except
+ *                        pk/pakdraw/store/SqlCipher.kt, the one place that
+ *                        configures connections (L4)
  */
 'use strict';
 
@@ -50,14 +70,16 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 
 const APP_SRC = 'mobile/android/app/src';
 const CORE_MAIN = 'mobile/android/scanner-core/src/main';
-const SCANNER_PATH_SEGMENT = '/pk/pakdraw/scanner/';
+/** Packages that do no file I/O and that the scanner may use (ADR-0004 §16, M7). */
+const IO_FREE_PATH = /\/pk\/pakdraw\/(?:scanner|refs|keys)\//;
+const STORE_PATH_SEGMENT = '/pk/pakdraw/store/';
 const ALLOWED = new Set([
   'mobile/android/app/src/main/java/pk/pakdraw/scanner/ScannerStorage.kt',
 ]);
 const SOURCE_EXT = new Set(['.kt', '.kts', '.java']);
 const TEST_SOURCE_SET = /^(?:test|androidTest)/;
 const SCANNER_PACKAGE =
-  /^\s*package\s+pk\.pakdraw\.scanner(?:\.[\w.]+)?\s*;?\s*$/m;
+  /^\s*package\s+pk\.pakdraw\.(?:scanner|refs|keys)(?:\.[\w.]+)?\s*;?\s*$/m;
 
 const IO_CLASSES =
   'File|FileOutputStream|FileInputStream|FileWriter|FileReader|RandomAccessFile|PrintWriter|PrintStream';
@@ -105,11 +127,40 @@ const RULES = [
     rule: 'SCAN-IO-KOTLIN',
     re: /\b(?:writeBytes|writeText|appendBytes|appendText|outputStream|bufferedWriter|printWriter|copyTo|copyRecursively)\s*\(|\.writer\s*\(/,
   },
+  { rule: 'SCAN-IO-SQLCIPHER', re: /\bnet\.zetetic\b/ },
   {
     rule: 'SCAN-IO-IMPORT',
-    re: /\bpk\.pakdraw\.(?!scanner\b)\w/,
+    re: /\bpk\.pakdraw\.(?!(?:scanner|refs|keys)\b)\w/,
   },
 ];
+
+const STORE_RULES = [
+  {
+    rule: 'STORE-NO-BACKUP-DIR',
+    re: /\b(?:noBackupFilesDir|getNoBackupFilesDir)\b/,
+  },
+  { rule: 'STORE-SQLCIPHER', re: /\bnet\.zetetic\b/ },
+  { rule: 'STORE-ANDROID-SQLITE', re: /\bandroid\.database\.sqlite\b/ },
+  {
+    rule: 'STORE-SHARED-PREFS',
+    re: /\b(?:SharedPreferences|getSharedPreferences|PreferenceManager)\b/,
+    allowed: file => SHARED_PREFS_ALLOWED.has(file),
+  },
+  { rule: 'STORE-FILE-OUTPUT', re: /\bopenFileOutput\b/ },
+  { rule: 'STORE-DATABASE-PATH', re: /\bgetDatabasePath\b/ },
+];
+
+/** Connection configuration lives only here (review L4). */
+const SQLCIPHER_CONFIG_FILE =
+  'mobile/android/app/src/main/java/pk/pakdraw/store/SqlCipher.kt';
+const SQLITE_CONFIG_RE =
+  /\b(?:setForeignKeyConstraintsEnabled|setLocale|enableWriteAheadLogging)\b/;
+
+/**
+ * App files allowed to use SharedPreferences, by exact repo path (e.g. a future
+ * UI-language setting). Each entry needs a security review: no identity data.
+ */
+const SHARED_PREFS_ALLOWED = new Set();
 
 const FD_OPEN =
   /\b(?:openFileDescriptor|openAssetFileDescriptor|openTypedAssetFileDescriptor)\s*\(/g;
@@ -247,9 +298,54 @@ function isScannerSource(relPath, content) {
     return false;
   }
   return (
-    relPath.includes(SCANNER_PATH_SEGMENT) ||
-    SCANNER_PACKAGE.test(stripComments(content))
+    IO_FREE_PATH.test(relPath) || SCANNER_PACKAGE.test(stripComments(content))
   );
+}
+
+/** Whether a source file is non-test app code (storage-boundary check). */
+function isAppSource(relPath) {
+  const m = relPath.match(
+    /^mobile\/android\/app\/src\/([^/]+)\/(?:java|kotlin)\//,
+  );
+  return Boolean(m) && !TEST_SOURCE_SET.test(m[1]);
+}
+
+/** Whether a file belongs to PakStore (path and package must both say so). */
+function isStoreSource(relPath, content) {
+  return (
+    relPath.includes(STORE_PATH_SEGMENT) &&
+    /^\s*package\s+pk\.pakdraw\.store(?:\.[\w.]+)?\s*;?\s*$/m.test(
+      stripComments(content),
+    )
+  );
+}
+
+/**
+ * Only PakStore resolves noBackupFilesDir or uses SQLCipher (ADR-0005 §2, M7).
+ * @param {{ path: string, content: string }[]} files non-test app sources
+ * @returns {{ rule: string, detail: string }[]}
+ */
+function checkAppStorageBoundary(files) {
+  const violations = [];
+  for (const file of files) {
+    const store = isStoreSource(file.path, file.content);
+    const configFile = store && file.path === SQLCIPHER_CONFIG_FILE;
+    const lines = stripComments(file.content).split('\n');
+    lines.forEach((line, i) => {
+      const detail = `${file.path}:${i + 1}`;
+      if (!store) {
+        for (const r of STORE_RULES) {
+          if (r.re.test(line) && !(r.allowed && r.allowed(file.path))) {
+            violations.push({ rule: r.rule, detail });
+          }
+        }
+      }
+      if (!configFile && SQLITE_CONFIG_RE.test(line)) {
+        violations.push({ rule: 'STORE-SQLITE-CONFIG', detail });
+      }
+    });
+  }
+  return violations;
 }
 
 /**
@@ -292,6 +388,16 @@ function listSources(root, rel) {
   return out;
 }
 
+/** Non-test app-module sources of the repo at `root`. */
+function appSources(root) {
+  return listSources(root, APP_SRC)
+    .filter(isAppSource)
+    .map(p => ({
+      path: p,
+      content: fs.readFileSync(path.join(root, p), 'utf8'),
+    }));
+}
+
 /** Scanner sources of the repo at `root`. */
 function scannerSources(root) {
   return [...listSources(root, APP_SRC), ...listSources(root, CORE_MAIN)]
@@ -308,10 +414,15 @@ function main() {
     console.error('FAIL [SCAN-IO-SEAM-MISSING] ScannerStorage.kt not found');
     return 1;
   }
-  const violations = checkScannerFileIo(files);
+  const app = appSources(REPO_ROOT);
+  const violations = [
+    ...checkScannerFileIo(files),
+    ...checkAppStorageBoundary(app),
+  ];
   if (violations.length === 0) {
     console.log(
-      `PASS scanner file I/O only through ScannerStorage (${files.length} files)`,
+      `PASS scanner file I/O only through ScannerStorage (${files.length} files); ` +
+        `noBackupFilesDir and SQLCipher only in pk.pakdraw.store (${app.length} files)`,
     );
     return 0;
   }
@@ -319,12 +430,16 @@ function main() {
     console.error(`FAIL [${v.rule}] ${v.detail}`);
   }
   console.error(
-    'Scanner file access must go through ScannerStorage (PD-003 AC4, CLAUDE.md "No temp files").',
+    'Scanner file access must go through ScannerStorage (PD-003 AC4, CLAUDE.md "No temp files"); ' +
+      'only pk.pakdraw.store touches noBackupFilesDir or SQLCipher (ADR-0005 §2).',
   );
   return 1;
 }
 
 module.exports = {
+  SHARED_PREFS_ALLOWED,
+  appSources,
+  checkAppStorageBoundary,
   checkScannerFileIo,
   isScannerSource,
   scannerSources,

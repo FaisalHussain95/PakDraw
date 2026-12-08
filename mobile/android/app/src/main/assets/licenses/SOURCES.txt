@@ -1,0 +1,13 @@
+Open-source licence notices for native libraries in the field build
+(shown by the future "Open-source licences" screen; the font licences are in
+../fonts/ next to the fonts, see ../fonts/SOURCES.txt).
+
+SQLCipher-BSD-3-Clause.txt
+  Library: net.zetetic:sqlcipher-android:4.21.0 (Maven Central), used by
+           pk.pakdraw.store (ADR-0005). Licence: BSD-3-Clause, Copyright Zetetic LLC.
+  Text:    LICENSE.txt of github.com/sqlcipher/sqlcipher-android (master,
+           fetched 2026-12-08), reproduced verbatim as the licence requires for
+           binary redistribution. Zetetic's name is not used to endorse PakDraw.
+  Bundled inside the library: SQLite 3.54.1 (public domain) and LibTomCrypt
+  (public domain) as the crypto provider; no OpenSSL licence applies.
+  AAR SHA-256: ad958083ba8b8151a5323cea38ebe965537264fe86de744320760910dda4cc9a

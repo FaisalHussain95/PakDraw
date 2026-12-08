@@ -7,6 +7,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.io.File
 
 /**
  * ADR-0001 §9.3 (security review F1): no exception and no exception text escapes a
@@ -66,5 +67,32 @@ class ModuleBoundaryTest {
       assertEquals(0, e.stackTrace.size)
       assertFalse(e.toString().contains(secret))
     }
+  }
+
+  /**
+   * ADR-0005 §2 / ADR-0004 §16 (M7): scanner code reaches the store only through
+   * pk.pakdraw.refs (and Keystore helpers in pk.pakdraw.keys). It never imports
+   * pk.pakdraw.store, .event, .auth or SQLCipher (net.zetetic.*), not even fully qualified.
+   * scripts/check-scanner-file-io.js enforces the same in CI (SCAN-IO-IMPORT, SCAN-IO-SQLCIPHER).
+   */
+  @Test
+  fun scannerSourcesNeverReachTheStoreOrSqlCipher() {
+    val root = File(System.getProperty("pakdraw.repoRoot") ?: error("pakdraw.repoRoot not set"))
+    val dirs =
+        listOf(
+            File(root, "mobile/android/app/src/main/java/pk/pakdraw/scanner"),
+            File(root, "mobile/android/scanner-core/src/main"),
+        )
+    val sources = dirs.flatMap { d -> d.walkTopDown().filter { it.isFile && it.extension in setOf("kt", "java") }.toList() }
+    assertTrue("scanner sources found", sources.size >= 5)
+    val banned = Regex("""\b(?:pk\.pakdraw\.(?:store|event|auth)\b|net\.zetetic\b)""")
+    val offenders =
+        sources.filter { f ->
+          f.readLines().any { line ->
+            val code = line.substringBefore("//").trim()
+            !code.startsWith("*") && !code.startsWith("/*") && banned.containsMatchIn(code)
+          }
+        }
+    assertEquals(emptyList<String>(), offenders.map { it.path.substringAfter("mobile/android/") })
   }
 }

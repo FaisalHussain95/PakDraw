@@ -16,6 +16,7 @@
     "test:scripts": "node --test \"scripts/__tests__/*.test.js\"",
     "check:field-manifest": "node scripts/check-field-manifest.js",
     "check:field-deps": "node scripts/check-field-deps.js",
+    "check:field-apk": "node scripts/check-field-apk.js",
     "check:fictitious-data": "node scripts/check-fictitious-data.js",
     "fixtures:generate": "node scripts/generate-synthetic-fixtures.js",
     "scan:pii": "node scripts/scan-pii.js",
@@ -29,7 +30,7 @@
     "android:unit": "cd mobile/android && ./gradlew -p scanner-core test && ./gradlew -p buildSrc test && ./gradlew :app:testDebugUnitTest",
     "android:field-deps": "cd mobile/android && ./gradlew -q :app:dependencies --configuration fieldRuntimeClasspath > ../../build-deps.txt && cd ../.. && node scripts/check-field-deps.js build-deps.txt",
     "ci:js": "npm run lint && npm run format:check && npm run check:fictitious-data && npm run check:no-signing-files && npm run check:scanner-file-io && npm test && npm run test:pii-logs",
-    "ci:android": "npm run android:unit && npm run android:field:ci-test && npm run check:field-manifest && npm run android:field-deps"
+    "ci:android": "npm run android:unit && npm run android:field:ci-test && npm run check:field-apk && npm run check:field-manifest && npm run android:field-deps"
   },
   "devDependencies": {
     "@babel/eslint-parser": "^7.25.1",

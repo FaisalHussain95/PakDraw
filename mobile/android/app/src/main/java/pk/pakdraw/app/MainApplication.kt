@@ -7,6 +7,7 @@ import com.facebook.react.ReactHost
 import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import pk.pakdraw.scanner.PakScannerPackage
+import pk.pakdraw.store.PakStorePackage
 
 class MainApplication : Application(), ReactApplication {
 
@@ -17,6 +18,8 @@ class MainApplication : Application(), ReactApplication {
         PackageList(this).packages.apply {
           // In-app TurboModule (not autolinked): see docs/adr/0001-*.md.
           add(PakScannerPackage())
+          // Encrypted event store (ADR-0005), package pk.pakdraw.store.
+          add(PakStorePackage())
         },
     )
   }
