@@ -46,6 +46,8 @@ jobs:
         run: npm run test:pii-logs
       - name: No signing material tracked (PD-008, SIGN-*)
         run: npm run check:no-signing-files
+      - name: Scanner file I/O only through ScannerStorage (PD-003 AC4, SCAN-IO-*)
+        run: npm run check:scanner-file-io
 
   android:
     name: Kotlin tests + field build + manifest/deps checks
