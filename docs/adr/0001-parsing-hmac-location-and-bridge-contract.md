@@ -1,8 +1,10 @@
 # ADR-0001: Where parsing and HMAC run; the JS ↔ native bridge contract
 
-- Status: **Accepted** (lead-dev). §6 (OQ-16, OQ-18) holds **proposals** that wait on security-reviewer and an owner decision.
+- Status: **Accepted** (lead-dev). §6 OQ-16 is **superseded** by ADR-0004 (A2). §6 OQ-18 is still a **proposal** (answered by P-3, awaiting the owner).
 - Date: 2026-12-07
 - Amended: 2026-12-07, Amendment A1 (§8, owner decision A: ID and card-date normalization are Kotlin-only). Rows and sections touched by A1 are marked *(A1)*.
+- Amended: 2026-12-08, Amendment A2 (§9: pairing superseded by ADR-0004, no key material on the bridge, D-20 key wording, `promise.reject` rule, `hmacReference` membership oracle, `proposed` fields and `relationType`). Rows and sections touched by A2 are marked *(A2)*.
+- Amended: 2026-12-08, Amendment A3 (§10: `IdConsensus` caller contract; scanner file access and the open Tesseract datapath decision). Security review passed with follow-ups (applied).
 - Story: PD-007. Affects PD-003, PD-011…PD-020, PD-033…PD-038, PD-061, PD-071…PD-076.
 - Review: security-reviewer (required: identity data, crypto, bridge).
 
@@ -25,7 +27,7 @@
 | Canonical ID normalization *(A1)* | PD-011 | **Kotlin only**, `scanner-core` | android-native-dev | One implementation, no drift. Manual entry and edited IDs (PD-038) send the raw typed string to `hmacReference` (§4.1), which normalizes natively. JS keeps only a display mask (`idInputMask.js`), never used for HMAC or dedup. Spec: golden vectors (§3). |
 | Card date normalization *(A1)* | PD-013 | **Kotlin only**, `scanner-core` | android-native-dev | Native emits dates as ISO `YYYY-MM-DD` (§4.2). JS never parses card-format date text; it only does calendar checks on `{y,m,d}` (`dates.js`, PD-018). |
 | Exact age of majority | PD-018 | **JS** `packages/domain` | rn-dev | Runs on the *confirmed* DOB, which the agent may have edited, together with the event configuration, which is JS-side. Pure and trivially testable. |
-| HMAC reference | PD-061 | **Native** (Keystore `HmacSHA256`, non-exportable key) | android-native-dev | The key never leaves the Keystore. |
+| HMAC reference *(A2)* | PD-061 | **Native** (Keystore `HmacSHA256`, non-exportable key) | android-native-dev | The per-event HMAC key leaves the admin device only through the pairing QR (ADR-0004) and is stored Keystore-wrapped on each device. It never enters JS. (Was: "The key never leaves the Keystore", §9.2.) |
 | Duplicate lookup | PD-019 | **JS** `packages/domain` logic + SQLite index (app) | rn-dev | Operates on references only. `hmacProvider` is injected: Keystore-backed in the app, deterministic fake in CI. |
 | Batch format and import validator | PD-074 | **JS** `packages/domain`, crypto injected | rn-dev (+ native crypto by android-native-dev) | Pure and CI-testable. AEAD and signatures are done natively with Keystore keys. |
 
@@ -46,16 +48,18 @@
 
 TurboModule `PakScanner`, spec `mobile/src/native/NativePakScanner.js` (Flow, codegen). Camera preview: Fabric native component `PakCameraView`, which hosts CameraX `PreviewView`. It takes props only (`active: boolean`, `torch: boolean`) and carries **no data**. All data flows through the TurboModule, keyed by `sessionId`. The detailed camera ADR comes with PD-033 and must not change this section.
 
+*(A2)* **No key material and no pairing step crosses this bridge.** Event-key creation, pairing (QR render and scan, ECDH, unwrap, Keystore import) and every HMAC computation run in native code only (ADR-0004 §5, §8). JS passes `eventId` and the `idInput` of §8.3, and receives at most booleans, opaque state and status codes, device codes and the confirmation code. The pairing methods are specified by ADR-0004 §8 and PD-078 and will be added to §4.1 by a further amendment (§9.1). Until then native exposes neither the pairing methods nor their codes. Subject to SR-H1 / PD-078 AC3–AC4: `W` is released only in a third QR after two-sided confirmation, so ADR-0004 §5 steps 3–4 (unwrap before both sides confirm the code) must not be implemented as written.
+
 ### 4.1 JS → native
 
 | Method | Returns | Notes |
 |---|---|---|
 | `getInfo()` (sync) | `{ moduleVersion: string, newArch: boolean }` | PD-003. Nothing else. |
 | `preload()` | `Promise<{ latin: boolean, opencv: boolean, urdu: 'idle'\|'loading'\|'ready'\|'failed' }>` | Called from the Event screen (PLAN §3). Idempotent. |
-| `ensureEventKey(eventId: string)` | `Promise<{ created: boolean, strongBox: boolean }>` | PD-061. |
+| `ensureEventKey(eventId: string)` | `Promise<{ created: boolean, strongBox: boolean }>` | PD-061. Booleans only, never key bytes or aliases *(A2)*. On an agent device it never creates `K_ref` and rejects with `E_NO_EVENT_KEY` (ADR-0004 §8). |
 | `startSession({ eventId: string, face: 'front'\|'back', autoCapture: boolean })` | `Promise<{ sessionId: string }>` | `eventId` selects the HMAC key. |
 | `captureNow(sessionId)` / `stopSession(sessionId)` / `setTorch(on: boolean)` | `Promise<void>` | Manual shutter always available. |
-| `hmacReference(eventId: string, idInput: string)` *(A1)* | `Promise<{ ref: string, canonicalId: string }>` | Manual entry and edited IDs. `idInput` is the **raw typed string**; native normalizes it (PD-011 vectors), then computes the ref (§4.4). Rejects with `E_INVALID_ID` if it cannot be normalized. Full contract in §8.2. |
+| `hmacReference(eventId: string, idInput: string)` *(A1)* | `Promise<{ ref: string, canonicalId: string }>` | Manual entry and edited IDs. `idInput` is the **raw typed string**; native normalizes it (PD-011 vectors), then computes the ref (§4.4). Rejects with `E_INVALID_ID` if it cannot be normalized. Full contract in §8.2. Membership oracle: rate-limited, agent screens only (§9.4) *(A2)*. |
 
 ### 4.2 Native → JS events (codegen `EventEmitter`)
 
@@ -75,6 +79,8 @@ TurboModule `PakScanner`, spec `mobile/src/native/NativePakScanner.js` (Flow, co
     mrz: { present: boolean, checks: { documentNumber, dateOfBirth, dateOfExpiry, composite: 'valid'|'invalid'|'absent' } },
     timings: { detectMs, captureMs, ocrMs, parseMs } }
   ```
+- *(A2)* Field `status` semantics: `proposed` is a **suggestion only**. A `proposed` value must be confirmed by the agent on the confirmation screen (PD-037) before any public use: Live, public display, export, or relation wording ("S/O", "W/O"). Native `confirmed` means a machine consistency check passed (MRZ check digits, multi-frame ID consensus); it does not authenticate the card and does not replace the agent's validation of the record (PD-037). The UI never labels a native `confirmed` field (or anything else from OCR) as "verified" or "authentic".
+- *(A2)* `relationType` wire values are exactly `father` | `husband` | `unknown`. `unknown` is always emitted with status `uncertain` (never `proposed`, never defaulted to `father`). See §9.5.
 - `onError`: `{ sessionId, code }`. A code only, never a value or a message that contains one. `code` is one of the closed list in §8.4 *(A1)*.
 
 ### 4.3 What may cross the bridge
@@ -86,6 +92,8 @@ TurboModule `PakScanner`, spec `mobile/src/native/NativePakScanner.js` (Flow, co
 | Raw typed ID string, JS → native, as the `idInput` argument of `hmacReference` only *(A1)* | Yes, under the conditions of §8.3 |
 | Parsed fields above, including full ID, names and full dates | Yes, **only in `onResult`**, because the agent must see them to confirm (PLAN §5.A.2) |
 | Images, frames, bitmaps, base64, image file paths/URIs | **Never** |
+| Key material of any kind (`K_ref` raw or wrapped, Keystore aliases, ECDH keys), pairing QR payloads, transcripts, ciphertext *(A2)* | **Never** (ADR-0004 §8) |
+| Exception messages, stack traces, `Throwable`s *(A2)* | **Never** (§9.3) |
 | Raw OCR text or blocks, MRZ lines, document number, addresses, the 12-digit serial, the ghost number | **Never** |
 | Cities (PD-051, later) | City names only, when the event requires them. Never the full address. |
 | Bench (PD-032, debug variant only) | Aggregated metrics only, through a method that exists only in `src/debug` |
@@ -98,7 +106,7 @@ Any change to this section needs a new ADR or an amendment, plus security-review
 - base64url rather than hex: 64 hex characters often contain 13 consecutive decimal digits (about 10 % per reference), which would trip the PD-020 PII scanner. Base64url makes that negligible.
 
 ### 4.5 Memory-only handling
-- **Native**: `ImageProxy.close()` and `Mat.release()` in `finally`, with `STRATEGY_KEEP_ONLY_LATEST`. Analysis runs on a dedicated single-thread executor and OCR/parse on a separate bounded executor, never on the UI or JS thread. OCR results are dropped after parsing. HMAC input `ByteArray`/`CharArray` buffers are zeroed after `doFinal`. No file I/O in the module (PD-003 AC4). Exceptions crossing the bridge carry codes only.
+- **Native**: `ImageProxy.close()` and `Mat.release()` in `finally`, with `STRATEGY_KEEP_ONLY_LATEST`. Analysis runs on a dedicated single-thread executor and OCR/parse on a separate bounded executor, never on the UI or JS thread. OCR results are dropped after parsing. HMAC input `ByteArray`/`CharArray` buffers are zeroed after `doFinal`. No file I/O in the module (PD-003 AC4). Exceptions crossing the bridge carry codes only; native never passes a `Throwable` to `promise.reject` (§9.3) *(A2)*.
 - **JS**: identity fields live only in the confirmation screen's state. They are never in navigation params, persisted stores or logs (ESLint `no-console`, PD-020 logger). State is cleared on validate, cancel and `AppState` background. Only `ref`, birth year, ticket and business fields are written to SQLite (suffix waits on OQ-7).
 - **Residual risk (accepted, documented for security-reviewer)**: JS and Kotlin `String`s are immutable and cannot be zeroed. They are released to the GC. Mitigations: short lifetime, `FLAG_SECURE`, wipe on background, no persistence.
 
@@ -108,7 +116,9 @@ V0.4 exchange uses **encrypted, signed batch files** through the Android share s
 
 ## 6. Proposals for security-reviewer (not decisions)
 
-### OQ-16: shared per-event HMAC key vs "never exported" (PROPOSAL)
+### OQ-16: shared per-event HMAC key vs "never exported" (SUPERSEDED, A2)
+> **Superseded** by [ADR-0004](0004-event-keys-and-device-pairing.md) (PD-078, which folds in PD-024) and owner decision D-20. The text below is kept as history only; where it differs, ADR-0004 wins (ADR-0004 §10 lists what was kept). Subject to SR-H1 / PD-078 AC3–AC4: `W` is released only in a third QR after two-sided confirmation, so ADR-0004 §5 steps 3–4 (unwrap before both sides confirm the code) must not be implemented as written. In particular the proposed invariant wording in option 3 was replaced by the D-20 `CLAUDE.md` invariant. See §9.1.
+
 Cross-device duplicate detection needs identical references, so every device of an event must use the same `K_event`. Options:
 1. **Plaintext IDs re-keyed on the admin device**: rejected, because full IDs would travel in batch files.
 2. **Online/OPRF scheme**: rejected, because there is no network.
@@ -164,13 +174,13 @@ Conditions (block the diff if any is missing):
 5. Both sides cap the input at 64 UTF-16 units. Native rejects longer input with `E_INVALID_ID` (`wrong_length`) before any processing.
 
 ### 8.4 Native error codes (closed list, normative)
-Every promise rejection from `PakScanner` and every `onError.code` is exactly one of these codes. JS validates codes against this list (rn-dev replaces the open `E_[A-Z0-9_]+` regex in `logger.js` with it); anything else is reported as `E_UNKNOWN`. Adding a code needs an amendment to this ADR.
+Every promise rejection from `PakScanner` and every `onError.code` is exactly one of these codes, with a fixed message and no `Throwable` (§9.3) *(A2)*. JS validates codes against this list (rn-dev replaces the open `E_[A-Z0-9_]+` regex in `logger.js` with it); anything else is reported as `E_UNKNOWN`. Adding a code needs an amendment to this ADR.
 
 | Code | Raised by | Meaning |
 |---|---|---|
 | `E_INVALID_ARGUMENT` | any method | Malformed argument other than the ID: bad `eventId`/`sessionId` shape, unknown `face`, wrong type. |
 | `E_INVALID_ID` | `hmacReference` | `idInput` cannot be normalized to a canonical ID (§8.2). Maps to dedup `invalid_id`. |
-| `E_NO_EVENT_KEY` | `hmacReference`, `startSession` | No HMAC key for `eventId` (call `ensureEventKey` first, or the event was purged). |
+| `E_NO_EVENT_KEY` | `ensureEventKey` (agent device, ADR-0004 §8) *(A2)*, `hmacReference`, `startSession` | No HMAC key for `eventId` (call `ensureEventKey` first, or the event was purged). |
 | `E_KEYSTORE` | `ensureEventKey`, `hmacReference`, `onError` | Keystore failure: key generation, import or HMAC computation. |
 | `E_CAMERA_PERMISSION` | `startSession`, `onError` | Camera permission not granted or revoked mid-session. |
 | `E_CAMERA_UNAVAILABLE` | `startSession`, `onError` | Camera cannot be opened or bound (in use, hardware error, disconnected). |
@@ -188,3 +198,90 @@ All codes match `^E_[A-Z_]+$` (no digits). `preload()` reports load failures in 
 - **rn-dev**: drop `E_NOT_CANONICAL` from `INVALID_ID_ERROR_CODES`; replace `ERROR_CODE_PATTERN` with the §8.4 list; write the provider adapter in §8.2; show `canonicalId` after a successful `hmacReference`.
 - **qa-engineer**: a test that each code in §8.4 is accepted by the logger and any other `E_*` string becomes `E_UNKNOWN`; an instrumented test that `hmacReference` with each `canonical-id.json` case returns the expected `canonicalId` or `E_INVALID_ID` with the right reason; PD-020 log scan covers the manual-entry path.
 - **security-reviewer**: sign off §8.3 and §8.4.
+
+## 9. Amendment A2 (2026-12-08): keys, pairing and field-status rules
+
+- Story: PD-007 AC4 (security review H3) and AC5 (pre-merge review lows, D-26), plus the PD-017 security review note. Recorded by: lead-dev.
+- Review: security-reviewer, **passed with follow-ups (2026-12-08), applied** in this section and marked *(security review of A2)*.
+
+### 9.1 Pairing is superseded by ADR-0004 (AC4)
+- §6 OQ-16 (QR pairing proposal) is superseded by [ADR-0004](0004-event-keys-and-device-pairing.md), delivered by PD-078 (PD-024 is folded into it). Owner decisions D-16, D-18 and D-20 are final; the ADR-0004 crypto details follow its own review status.
+- Pairing and key unwrapping are **native-only**. No key (raw or wrapped), Keystore alias, QR payload, transcript or ciphertext crosses the bridge (§4, §4.3). JS sees at most opaque pairing states, error codes, device codes and the 6-digit confirmation code (ADR-0004 §8).
+- The pairing TurboModule methods and the `E_PAIR_*`, `E_DEVICE_NOT_SECURE` and `E_KEYSTORE_NOT_HARDWARE` codes are **not** added to §4.1 or §8.4 by this amendment. They will be added to §4.1 and §8.4 by a further amendment when ADR-0004 is accepted and the PD-078 spec is fixed. Until then native must not expose the pairing **methods** on `PakScanner` (or any other TurboModule) and must not emit the codes.
+- *(security review of A2)* ADR-0004 wins over §6 subject to SR-H1 / PD-078 AC3–AC4: `W` is released only in a third QR after two-sided confirmation. ADR-0004 §5 steps 3–4 as currently written (unwrap `K_ref` before both sides confirm the code) must not be implemented.
+
+### 9.2 HMAC key wording (AC5, D-20)
+- Original §2 wording: "The key never leaves the Keystore." It contradicted the owner design (D-16), in which `K_ref` travels once, wrapped, in each pairing QR.
+- Now: the per-event HMAC key leaves the admin device only through the pairing QR (ADR-0004) and is stored Keystore-wrapped on each device. It never enters JS. This matches the `CLAUDE.md` invariant (D-20) and ADR-0004 §3.
+
+### 9.3 No `Throwable` in `promise.reject` (AC5)
+- Native code calls only `promise.reject(code, message)` with a code from §8.4 and a **fixed** message (the code itself, or a constant string per code), plus at most the `reason` enum of §8.2 in `userInfo`. It never calls an overload that takes a `Throwable`, and never puts `e.message`, `e.toString()` or a stack trace in the message: exception text may carry values (an ID, a date, a key alias).
+- Exceptions are caught at the module boundary and mapped to a code (§8.4, `E_INTERNAL` by default). The same applies to `onError`.
+- *(security review of A2)* The module boundary includes each method's **synchronous body**. In the New Architecture a Kotlin exception thrown synchronously from a TurboModule method reaches JS with its message. So every method body (sync methods such as `getInfo()` included) catches everything (`Throwable`) and maps it to a code; nothing is allowed to `throw` out of a method.
+- Review: block any `reject(` call with a `Throwable` argument or a non-constant message, and any exception that can escape a method body. qa-engineer adds a static check (grep or lint rule) on `mobile/android/app/src/main` that covers both: `reject` with a `Throwable` or non-constant message, and `throw` (or an uncaught call) escaping a TurboModule method body.
+
+### 9.4 `hmacReference` is a membership oracle (AC5)
+- Anyone who can call `hmacReference` for an event and look up the result can test whether a given ID is registered. Its output is not secret within the app, so the call itself must be limited.
+- Limits: the PD-038 manual-lookup rate limit (threshold set by lead-dev), and it is reachable only from authenticated agent screens (manual entry and edit on the confirmation screen, behind the agent PIN, PD-063). No public, Live or debug screen calls it. The audit stores the lookup count only, never the reference.
+- *(security review of A2)* The rate limit is enforced in JS at the call site (PD-038). Its counter is **persisted in SQLite per device and per event over a sliding window**, so it survives force-stop, restart and agent re-login. When the limit is hit, manual lookups lock, and **only the supervisor PIN** resets the counter; the agent PIN does not. A per-session counter is not acceptable, because anyone could reset it without privileges. A matching native counter inside `hmacReference` is optional defense-in-depth, not required. The scan path (`onIdStable`) is not rate-limited: it requires a physical card in front of the camera.
+
+### 9.5 `proposed` fields and `relationType` (PD-017 security review)
+- `proposed` means suggested by OCR/parsing; it is **not** a fact and is never used publicly until the agent confirms it on the confirmation screen (PD-037). This covers Live, public display, export and relation wording (S/O vs W/O). OCR and format checks do not authenticate a card (`CLAUDE.md`), so the UI never labels a native `confirmed` status as "verified" or "authentic" either.
+- `relationType` wire values: `father` | `husband` | `unknown`. `father` and `husband` come only from a printed label read on the front (PD-017). `unknown` (no label, both labels, or untrusted label evidence) is always `uncertain`, so validation needs the agent's choice; it is never defaulted to `father`.
+
+### 9.6 Consequences
+- **android-native-dev**: audit `PakScanner` rejections and synchronous method bodies for §9.3; keep pairing native-only (PD-078); do not expose pairing methods or emit pairing codes until §4.1/§8.4 are amended; follow SR-H1 (third QR after two-sided confirmation), not ADR-0004 §5 steps 3–4 as written.
+- **rn-dev**: implement the PD-038 rate limit around `hmacReference` with a SQLite-persisted per-device, per-event sliding-window counter that only the supervisor PIN resets (§9.4); gate every public use of a field on the agent's validation of the record (PD-037), not on the native `status` alone (§9.5).
+- **qa-engineer**: static check for `Throwable` or non-constant messages in `reject` and for exceptions escaping a method body (§9.3); tests that `relationType: 'unknown'` is always `uncertain` and that unconfirmed fields never reach Live or export; rate-limit test for manual lookups, including that force-stop, restart and agent re-login do not reset the counter.
+- **security-reviewer**: A2 passed with follow-ups (applied). SR-H1 (ADR-0004 §5 unwrap order, PD-078 AC3–AC4) stays open.
+
+## 10. Amendment A3 (2026-12-08): `IdConsensus` caller contract; scanner file access
+
+- Stories: D-27, PD-026, PD-027 AC9 (§10.1); security review of PD-003, PD-050 (§10.2). Recorded by: lead-dev.
+- Review: security-reviewer, **passed with follow-ups (2026-12-08), applied** and marked *(security review of A3)*.
+- Code: the frame-key API (`onRead(…, frame)`, `onMrz(identity, frame)`, `SEEN_KEYS = 64`) is on `feat/PD-012-evidence`, and `ScannerStorage` / `scripts/check-scanner-file-io.js` are on `feat/PD-003-evidence`. Neither is merged into `3ddfb52` yet. This section is the contract those branches and the future app-module caller must honour.
+
+### 10.1 `IdConsensus` caller contract (normative)
+Security asked for this because frame keys and source labels are **caller-controlled**: `scanner-core` cannot check them, so a wrong caller can turn one frame into N "agreeing" reads or one source into two.
+
+- **Lifetime and threading.** One instance per card. Call `reset()` between cards and `clear(source)` when a face is re-taken. Single-threaded, used only on the analysis/OCR executor (§4.5), never on the UI or JS thread.
+- **Frame keys.** The key is the camera frame sequence number (≥ 0, increasing within a card), assigned when the frame is acquired. Every parse and every re-delivery of that frame, and the one still capture taken from it, reuse that key. Negative keys are reserved for `scanner-core`. Within one source a frame counts once. A different ID for the same frame makes that frame ambiguous, so the window goes `uncertain`. Keys are remembered for the last 64 frames per source until `reset()`. *(security review of A3)* **Every app-module caller must pass a frame key.** The no-frame forms are for tests only, and they do not behave alike. `FrontParse.feed` and `onMrz` without a frame use the result object as the key, so the same result fed again is one read. Raw `onRead(source, …)` without a frame counts **one read per call**, so feeding the same result three times reaches `proposed`. Review blocks any production call without a frame key.
+- **Source labels.**
+  - `FRONT`: the printed ID on the front (`FrontParse.feed`).
+  - `BACK`: the printed number at the top right of the back, found by `IdCandidateFinder`, which excludes MRZ-like lines. *(security review of A3)* That exclusion (`looksLikeMrzLine`) works on one line of text at a time. It fails on a whole ML Kit `TextBlock` (whose text contains `\n`) and on a broken-up MRZ line shorter than 25 characters. In either case MRZ digits could become a `BACK` read and give a false `confirmed`. So the caller must:
+    - (a) give the candidate finder **one input per ML Kit `Text.Line`**, never a whole `TextBlock`;
+    - (b) **drop any `BACK` candidate whose bounding box overlaps the MRZ area** found by the PD-027 locator.
+  - `MRZ`: only through `onMrz(MrzIdentity, frame)`. `onRead(MRZ, …)` throws.
+  - MRZ-derived digits are never fed as `FRONT` or `BACK`.
+- **Statuses.**
+  - N = 3 agreeing reads from one source (an exact MRZ included) → `proposed`. The agent still confirms (PD-026 AC7, §9.5).
+  - Two sources agreeing → `confirmed`. A printed `BACK` read plus an exact MRZ from the same back image is accepted, because they are separately printed zones.
+  - A repaired MRZ counts as the second source only beside a `FRONT` read. On its own it stays pending.
+  - Any disagreement → `uncertain`, with no value.
+  - `confirmed` means the sources agree. It is **never** authentication (D-27, §9.5, `CLAUDE.md`).
+- **Bridge.** Only the `Snapshot` (status, agreeing count, sources) and `toField()` leave `IdConsensus`. A value is present only when the status is `proposed` or `confirmed`. On the bridge the ID still travels only as `onResult.fields.identityNumber` and as the `ref` (§4.2, §4.3). Frame keys and per-read values never cross.
+- **Review.** Block any caller that derives frame keys from anything other than the acquisition sequence, re-labels a source, or feeds MRZ digits through `onRead`.
+
+### 10.2 Scanner file access and model data (open decision for PD-050)
+- **Rule.** All scanner file access goes through `ScannerStorage`. Its production implementation refuses every call (`E_INTERNAL`), and `scripts/check-scanner-file-io.js` enforces this in CI. That supports "no temp files" (PD-003 AC4, §4.5).
+- **The one foreseen exception, still open.** Tesseract needs a `datapath` on disk for the `urd` traineddata (PD-050). The options must be decided before PD-050 starts:
+  - **(a)** At first launch, copy the model from the APK assets into `noBackupFilesDir`. It is read-only model data with no identity content. The copy goes through one dedicated `ScannerStorage` method, with a guard exception for that single call.
+  - **(b)** Use a Tesseract build that loads the model from memory, if that is feasible. Then there is no file and no exception.
+- **Constraints for any option.**
+  - No identity data is ever written. This covers images, OCR output and model caches built from user input.
+  - The file is read-only after it is written.
+  - It lives only in the no-backup directory.
+  - Its hash is checked against a value compiled into the APK before every load. *(security review of A3)* The exact expected byte size is checked first, then the hash.
+  - *(security review of A3)* On a size or hash mismatch, the app deletes the file and re-copies it **once only**. If the copy still fails, `preload()` reports `urdu: 'failed'`. There is never a retry loop.
+  - *(security review of A3)* The file has a fixed name, ideally containing the hash, in a dedicated `noBackupFilesDir` subdirectory, with mode `0600`. Stale copies (other names in that directory) are deleted.
+  - *(security review of A3)* `ScannerStorage` gets one method with no name, path or byte parameters (for example `ensureUrduModel()`). The `check-scanner-file-io` guard allows only that method.
+  - *(security review of A3)* The path never crosses the bridge (§4.3).
+  - *(security review of A3)* Tesseract runs with `debug_file=/dev/null`, and `tessedit_write_images` is never set. The static guard cannot see writes inside the native library, so these settings are required and checked in review.
+  - It is the only file path.
+- **Change control.** `ScannerStorage` and the `check-scanner-file-io` guard change only through an ADR amendment, never ad hoc in a feature diff. The PD-050 decision will be recorded as a further amendment.
+
+### 10.3 Consequences
+- **android-native-dev**: build the app-module caller to §10.1 (frame sequence from CameraX acquisition, `reset`/`clear` at card and face boundaries, OCR executor only). Prototype option (b) and measure option (a) for PD-050, then bring both to lead-dev.
+- **qa-engineer**: caller tests showing that re-delivering a frame does not add reads, that MRZ through `onRead` throws, and that a repaired MRZ alone stays pending. Keep the `check-scanner-file-io` self-tests in `npm test`.
+- **security-reviewer**: A3 passed with follow-ups (applied). The PD-050 option comes back for review.
+- *(security review of A3)* **android-native-dev**: pass the CameraX frame sequence on every production `onRead`/`feed`/`onMrz` call; feed `IdCandidateFinder` per `Text.Line`; drop `BACK` candidates that overlap the MRZ area. **qa-engineer**: tests that a `TextBlock`-shaped input or a split MRZ line next to the MRZ area never yields a `BACK` read, and a check that app-module calls always pass a frame.
