@@ -21,7 +21,7 @@ import {
 import { FATAL_STRINGS } from '../src/app/strings';
 import App from '../App';
 import { STRINGS } from '../src/i18n/strings';
-import { unlock } from '../test-utils/flow';
+import { agentServices, flush, unlock } from '../test-utils/flow';
 
 const { act } = ReactTestRenderer;
 const FICTITIOUS_ID = '99999-1234567-1';
@@ -107,8 +107,13 @@ describe('AppRoot fatal reset', () => {
   async function mount(controller) {
     let renderer;
     await act(() => {
-      renderer = ReactTestRenderer.create(<AppRoot controller={controller} />);
+      renderer = ReactTestRenderer.create(
+        // PD-082: an agent device (the DEV default is a fresh install).
+        <AppRoot controller={controller} services={agentServices()} />,
+      );
     });
+    // The role router reads the active event asynchronously.
+    await flush();
     return renderer;
   }
 
@@ -132,6 +137,7 @@ describe('AppRoot fatal reset', () => {
     await unlock(renderer);
     const before = renderer.root.findByType(FatalBoundary).instance;
     await act(() => controller.reportFatal());
+    await flush();
     expect(renderer.root.findByType(FatalBoundary).instance).not.toBe(before);
     // The reset never skips the lock.
     expect(renderer.root.findByProps({ testID: PIN })).toBeTruthy();
@@ -275,6 +281,7 @@ describe('AppRoot fatal reset', () => {
       return React.createElement(original, props);
     });
     await act(() => controller.reportFatal());
+    await flush();
     expect(controller.getSnapshot().generation).toBe(2);
     spy.restore();
     await unlock(renderer);
@@ -291,6 +298,7 @@ describe('AppRoot fatal reset', () => {
     const renderer = await mount(controller);
     for (let i = 0; i <= MAX_FATALS; i += 1) {
       await act(() => controller.reportFatal());
+      await flush();
     }
     expect(
       renderer.root.findByProps({ testID: 'fatal-locked-screen' }),
@@ -339,8 +347,14 @@ describe('fatal reset texts (persona review)', () => {
     'banner (%s): one language, bold body size, UR RTL, no error content',
     async lang => {
       const renderer = await render(
-        <App lang={lang} fatalNotice onDismissFatalNotice={() => {}} />,
+        <App
+          lang={lang}
+          {...agentServices()}
+          fatalNotice
+          onDismissFatalNotice={() => {}}
+        />,
       );
+      await flush();
       await unlock(renderer);
       const nodes = textNodes(renderer);
       const other = lang === 'en' ? STRINGS.ur : STRINGS.en;

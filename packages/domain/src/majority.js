@@ -43,6 +43,7 @@ const MAJORITY_REASONS = Object.freeze({
 
 const REFERENCE_DATE_RULES = Object.freeze(['event_day', 'registration_day']);
 const LEAP_DAY_RULES = Object.freeze(['feb28', 'mar1']);
+const MIN_MAJORITY_AGE = 1;
 const MAX_MAJORITY_AGE = 120;
 
 /**
@@ -83,7 +84,7 @@ function checkMajority(params) {
   }
   if (
     !Number.isInteger(majorityAge) ||
-    majorityAge < 1 ||
+    majorityAge < MIN_MAJORITY_AGE ||
     majorityAge > MAX_MAJORITY_AGE ||
     !REFERENCE_DATE_RULES.includes(referenceDateRule) ||
     !LEAP_DAY_RULES.includes(leapDayRule)
@@ -149,5 +150,7 @@ module.exports = {
   REFERENCE_DATE_RULES,
   LEAP_DAY_RULES,
   DEFAULT_MAJORITY_CONFIG,
+  MIN_MAJORITY_AGE,
+  MAX_MAJORITY_AGE,
   checkMajority,
 };

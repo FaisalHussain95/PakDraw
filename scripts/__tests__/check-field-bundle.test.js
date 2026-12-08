@@ -13,8 +13,23 @@ const path = require('path');
 const {
   checkBundleText,
   DEMO_MARKERS,
+  ADMIN_MARKERS,
   main,
 } = require('../check-field-bundle');
+
+/** The agent string table (ESM source), read as data without Babel. */
+function loadAgentStrings() {
+  const src = fs.readFileSync(
+    path.join(__dirname, '../../mobile/src/i18n/strings.js'),
+    'utf8',
+  );
+  const body = src
+    .replace(/export const LANGS[^;]*;/, '')
+    .replace('export const STRINGS =', 'return');
+  // eslint-disable-next-line no-new-func
+  const STRINGS = new Function(body)();
+  return { STRINGS };
+}
 
 const CLEAN =
   'var __DEV__=false;__d(function(){var n={name:"PakDraw",deviceCode:null}});';
@@ -30,6 +45,49 @@ for (const marker of DEMO_MARKERS) {
     assert.deepEqual(v, [{ rule: 'FIELD-BUNDLE-DEMO-DATA', marker }]);
   });
 }
+
+for (const marker of ADMIN_MARKERS) {
+  test(`admin-shell marker "${marker}" fails (PD-082)`, () => {
+    const v = checkBundleText(`${CLEAN}var d=${JSON.stringify(marker)};`);
+    assert.deepEqual(v, [{ rule: 'FIELD-BUNDLE-ADMIN-UI', marker }]);
+  });
+}
+
+test('the DEV admin fakes are markers (security review M2)', () => {
+  for (const name of ['createFakeAdminServices', 'devAdminServices']) {
+    assert.ok(ADMIN_MARKERS.includes(name), name);
+  }
+  const src = fs.readFileSync(
+    path.join(__dirname, '../../mobile/src/flow/devAdminDemo.js'),
+    'utf8',
+  );
+  for (const marker of [
+    'createFakeAdminServices',
+    'devAdminServices',
+    'PakDraw DEV fake rejected the call',
+  ]) {
+    assert.ok(src.includes(marker), `fake no longer defines ${marker}`);
+  }
+});
+
+test('RoleRouter imports no fake (security review M2)', () => {
+  const src = fs.readFileSync(
+    path.join(__dirname, '../../mobile/src/flow/RoleRouter.jsx'),
+    'utf8',
+  );
+  assert.equal(
+    /devAdminDemo/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')),
+    false,
+  );
+});
+
+test('admin markers do not match the agent UI strings', () => {
+  const { STRINGS } = loadAgentStrings();
+  const agentText = JSON.stringify(STRINGS);
+  for (const marker of ADMIN_MARKERS) {
+    assert.equal(agentText.includes(marker), false, marker);
+  }
+});
 
 test('the fictitious ID prefix inside a value fails', () => {
   assert.deepEqual(rules(`${CLEAN}var i="99999-1234567-1";`), [

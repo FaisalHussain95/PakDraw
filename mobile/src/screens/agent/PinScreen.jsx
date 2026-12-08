@@ -14,6 +14,8 @@ import { colors } from '../../ui/theme';
  * The screen receives only the number of digits typed, never the PIN.
  * In-app keypad, always LTR. 6 dots: the first 4 solid (minimum), the last
  * 2 dashed (optional).
+ * `errorText` (admin shell, PD-070): a refused PIN, shown under the hint;
+ * never the PIN itself.
  */
 function PinScreen({
   mode = 'agent',
@@ -22,6 +24,7 @@ function PinScreen({
   onKey,
   onSupervisor,
   onCancelSupervisor,
+  errorText = null,
 }) {
   const { t, dir } = useLang();
   const sup = mode === 'supervisor';
@@ -131,6 +134,18 @@ function PinScreen({
         <Txt kind="small" color={muted} align="center">
           {t.pinHint}
         </Txt>
+        {errorText ? (
+          <Txt
+            kind="body"
+            bold
+            color={sup ? colors.warning : colors.error}
+            align="center"
+            accessibilityRole="alert"
+            testID="pin-error"
+          >
+            {errorText}
+          </Txt>
+        ) : null}
       </View>
       <View style={styles.flex} />
       <NumericKeypad

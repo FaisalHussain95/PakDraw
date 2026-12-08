@@ -14,6 +14,11 @@
  * number is rendered in the Ltr component. The age strings (adult, under18,
  * r_under18) take the event's majorityAge (D-29): never hard-code an age.
  *
+ * Admin strings (design screens 11-12 and the admin shell, PD-082/083/086/
+ * 091) are NOT here: they live in ./adminStrings.js, which is required only
+ * behind a literal `__DEV__` until the admin UI ships in the field build, so
+ * the field bundle carries no admin text (check:field-bundle).
+ *
  * Keys after the "Added outside the design" marker are not in the design:
  * the D-28 presence control and photo refusal (PD-037 item 6), labels the
  * design hard-coded in its logic (keypad Clear/Delete), and the failed
@@ -122,29 +127,6 @@ export const STRINGS = Object.freeze({
     stopBody: 'Call your supervisor.',
     supName: '[Supervisor name]',
     supPhone: '[Phone number]',
-    a_new: 'New event',
-    a_name: 'Event name',
-    a_date: 'Date',
-    a_minAge: 'Minimum age',
-    a_max: 'Tickets per person',
-    a_expired: 'Accept expired cards',
-    yes: 'Yes',
-    no: 'No',
-    a_public: 'Public screen shows',
-    a_ticketOnly: 'Ticket number only',
-    a_showNames: 'Ticket number + name',
-    a_default: 'Default',
-    a_optin: 'Opt-in',
-    a_warn: "If you lose this phone, this event's data cannot be recovered.",
-    a_ack: 'I understand',
-    a_create: 'Create event',
-    a_pair: 'Pair an agent device',
-    a_scanQr: 'Scan this code with the agent phone',
-    a_code: 'Both phones must show this code',
-    a_approve: 'Codes match — approve',
-    a_paired: 'Paired devices',
-    a_revoke: 'Revoke',
-    a_more: '+ 7 more devices (A04–A10)',
     // Added outside the design (D-28 / PD-037 item 6, keypad labels).
     presence: 'Person present and matches the card photo',
     blockedPresence: 'Tick "Person present" to continue',
@@ -257,29 +239,6 @@ export const STRINGS = Object.freeze({
     stopBody: 'سپروائزر کو بلائیں۔',
     supName: '[سپروائزر کا نام]',
     supPhone: '[فون نمبر]',
-    a_new: 'نیا ایونٹ',
-    a_name: 'ایونٹ کا نام',
-    a_date: 'تاریخ',
-    a_minAge: 'کم از کم عمر',
-    a_max: 'فی شخص ٹکٹ',
-    a_expired: 'میعاد ختم کارڈ قبول کریں؟',
-    yes: 'ہاں',
-    no: 'نہیں',
-    a_public: 'عوامی اسکرین پر',
-    a_ticketOnly: 'صرف ٹکٹ نمبر',
-    a_showNames: 'ٹکٹ نمبر + نام',
-    a_default: 'ڈیفالٹ',
-    a_optin: 'اختیاری',
-    a_warn: 'یہ فون گم ہو گیا تو اس ایونٹ کا ڈیٹا واپس نہیں آ سکے گا۔',
-    a_ack: 'میں سمجھ گیا',
-    a_create: 'ایونٹ بنائیں',
-    a_pair: 'ایجنٹ ڈیوائس جوڑیں',
-    a_scanQr: 'ایجنٹ فون سے یہ کوڈ اسکین کریں',
-    a_code: 'دونوں فونز پر یہی کوڈ ہونا چاہیے',
-    a_approve: 'کوڈ ایک جیسے — منظور کریں',
-    a_paired: 'جڑی ہوئی ڈیوائسز',
-    a_revoke: 'ہٹائیں',
-    a_more: '+ مزید 7 ڈیوائسز (A04–A10)',
     // Added outside the design (D-28 / PD-037 item 6, keypad labels). DRAFT.
     presence: 'شخص موجود ہے اور تصویر سے ملتا ہے',
     blockedPresence: 'آگے بڑھنے کے لیے "شخص موجود ہے" پر نشان لگائیں',

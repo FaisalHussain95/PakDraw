@@ -292,7 +292,6 @@ describe('majority age comes from the event rules (D-29)', () => {
     majorityAge: 21,
     referenceDateRule: 'event_day',
     leapDayRule: 'mar1',
-    acceptExpired: false,
   };
   // Fictitious 19-year-old: born 2007-03-14, event day 2026-12-08.
   const age19 = ({ side }) =>

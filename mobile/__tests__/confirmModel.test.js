@@ -107,17 +107,19 @@ describe('buildConfirmModel', () => {
     expect(m.majority.birthYear).toBe(2010);
   });
 
-  it('expired card refuses unless the event accepts expired cards', () => {
+  it('an expired card is always refused (D-36), whatever the rules say', () => {
     const m = build(demoFields('expired'), { presence: true });
     expect(m.expiry.eligibility).toBe('expired');
     expect(m.verdict).toBe('expired');
-    const accepting = buildConfirmModel(
+    expect(DEFAULT_RULES).not.toHaveProperty('acceptExpired');
+    // A stray legacy flag has no effect.
+    const legacy = buildConfirmModel(
       demoFields('expired'),
       { presence: true },
       { ...DEFAULT_RULES, acceptExpired: true },
       TODAY,
     );
-    expect(accepting.verdict).toBe('ok');
+    expect(legacy.verdict).toBe('expired');
   });
 
   it('expiry on the event day itself is still in date', () => {

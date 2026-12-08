@@ -17,6 +17,9 @@ import { colors, numberScale } from '../../ui/theme';
  *  - `fatalNotice` (PD-020): the app was reset after an error; amber, with
  *    a close button only (testIDs kept from PD-020: fatal-reset-notice*).
  *  - `banner` 'saved' (with `lastTicket`) / 'notsaved': after a restart.
+ * `extraAction` ({ label, onPress, testID }), DEV admin shell only: one
+ * more link under "Enter number manually" ("Admin home" on the admin phone
+ * as A01, "Supervisor tools" on an agent device). Absent in the field build.
  */
 function StartScreen({
   event,
@@ -28,6 +31,7 @@ function StartScreen({
   onLock,
   onScan,
   onManual,
+  extraAction = null,
 }) {
   const { t, dir } = useLang();
   return (
@@ -115,6 +119,17 @@ function StartScreen({
           iconSize={22}
           testID="start-manual"
         />
+        {extraAction ? (
+          <Button
+            label={extraAction.label}
+            onPress={extraAction.onPress}
+            variant="link"
+            size="sm"
+            icon={extraAction.icon}
+            iconSize={22}
+            testID={extraAction.testID}
+          />
+        ) : null}
       </View>
     </ScreenFrame>
   );

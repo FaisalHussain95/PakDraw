@@ -118,3 +118,70 @@ describe('F9: test-only props are ignored when __DEV__ is false', () => {
     expect(has(renderer, 'confirm-screen')).toBe(false);
   });
 });
+
+describe('PD-082: the field build has no chooser or admin screens yet', () => {
+  const realDev = global.__DEV__;
+  beforeEach(() => {
+    global.__DEV__ = false;
+  });
+  afterEach(() => {
+    global.__DEV__ = realDev;
+  });
+
+  const { createFakeAdminServices } = require('../src/flow/devAdminDemo');
+  const { ADMIN_STRINGS } = require('../src/i18n/adminStrings');
+  const { STRINGS } = require('../src/i18n/strings');
+  // Admin-only texts (words the agent UI also uses, e.g. "registered",
+  // are not evidence of an admin screen).
+  const agentText = JSON.stringify(STRINGS);
+  const adminWords = Object.values(ADMIN_STRINGS.en)
+    .concat(Object.values(ADMIN_STRINGS.ur))
+    .filter(s => s.length > 6 && !s.includes('{n}') && !agentText.includes(s));
+
+  it.each([
+    ['no services', {}],
+    ['injected fresh-install services', createFakeAdminServices()],
+    [
+      'injected admin services',
+      createFakeAdminServices({
+        events: [
+          {
+            eventId: 'TestAdminEvent00000000',
+            mode: 'admin',
+            deviceCode: 'A01',
+            name: 'Test Event',
+            eventDate: '2026-12-08',
+            minAge: 18,
+          },
+        ],
+        active: 'TestAdminEvent00000000',
+      }),
+    ],
+  ])('starts on the agent PIN with %s', async (_, services) => {
+    const renderer = await render(<App {...services} />);
+    await act(async () => {});
+    expect(has(renderer, 'pin-screen-agent')).toBe(true);
+    expect(has(renderer, 'mode-chooser-screen')).toBe(false);
+    expect(has(renderer, 'admin-home-screen')).toBe(false);
+    await unlock(renderer);
+    expect(has(renderer, 'start-screen')).toBe(true);
+    // No "Admin home" / "Supervisor tools" link on the field Start screen.
+    expect(has(renderer, 'start-admin-home')).toBe(false);
+    expect(has(renderer, 'start-supervisor-tools')).toBe(false);
+    const text = allText(renderer);
+    for (const w of adminWords) {
+      expect(text).not.toContain(w);
+    }
+  });
+
+  it('AgentFlow ignores extraAction when __DEV__ is false', async () => {
+    const AgentFlow = require('../src/flow/AgentFlow').default;
+    const renderer = await render(
+      <AgentFlow
+        extraAction={{ label: 'x', onPress: () => {}, testID: 'extra' }}
+      />,
+    );
+    await unlock(renderer);
+    expect(has(renderer, 'extra')).toBe(false);
+  });
+});

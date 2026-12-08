@@ -64,3 +64,31 @@ export async function render(element) {
   });
   return renderer;
 }
+
+/** Lets pending promises (async A4 service calls) settle. */
+export async function flush(times = 6) {
+  for (let i = 0; i < times; i += 1) {
+    await act(async () => {});
+  }
+}
+
+/**
+ * PD-082: in-memory A4 services for an agent device with an active event,
+ * no event name and no device code (the field app's current state).
+ */
+export function agentServices() {
+  const { createFakeAdminServices } = require('../src/flow/devAdminDemo');
+  return createFakeAdminServices({
+    events: [
+      {
+        eventId: 'TestAgentEvent00000000',
+        mode: 'agent',
+        deviceCode: null,
+        name: null,
+        eventDate: '2026-12-08',
+        minAge: 18,
+      },
+    ],
+    active: 'TestAgentEvent00000000',
+  });
+}
