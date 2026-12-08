@@ -15,7 +15,7 @@ Conventions
 
 > **The fictitious OCR text and MRZ of a CNIC or NICOP become a canonical, validated identity proposal and an instant duplicate verdict. All of it is pure, unit-tested code, and nothing leaks to logs.**
 
-**Sprint 1 progress (PO, updated 2026-12-08):** Done: PD-002, PD-006, PD-010, PD-011, PD-013, PD-016, PD-018 · Done (CI, pilot ACs open): PD-001, PD-004, PD-019 (JS; native HMAC provider is PD-061) · All ACs met, Done on merge: PD-003 (also pending security review), PD-007, PD-012, PD-014, PD-015 (AC6 per D-27) · Remaining: PD-017 (in review), PD-020 (AC23–26 and SR-H2), PD-026 (AC7), PD-027 (AC10, plus AC8–9 pending merge), PD-008 (AC5, AC9, AC10), PD-005 (one green hosted CI run), PD-021…PD-023, PD-029, PD-030, PD-032.
+**Sprint 1 progress (PO, updated 2026-12-08):** Done: PD-002, PD-006, PD-010, PD-011, PD-013, PD-016 · Done (CI, pilot ACs open): PD-001, PD-004, PD-019 (JS; native HMAC provider is PD-061) · All ACs met, Done on merge: PD-003 (also pending security review), PD-007, PD-012, PD-014, PD-015 (AC6 per D-27) · Remaining: PD-018 (AC3 default → 18, D-29), PD-017 (in review), PD-020 (AC23–26 and SR-H2), PD-026 (AC7), PD-027 (AC10, plus AC8–9 pending merge), PD-008 (AC5, AC9, AC10), PD-005 (one green hosted CI run), PD-021…PD-023, PD-029, PD-030, PD-032.
 
 Why this goal: PLAN §9 steps 1–4 (bench, stream ID search, auto-capture, emulated camera) need a native scanner that does not exist yet in this fresh repo (see D-1). Sprint 1 delivers the parts of the registration path that can be tested without a device and that §9 steps 2 and 5 depend on: ID recognition, MRZ/front parsing, majority, and HMAC duplicate lookup. It also delivers redacted logging, so security is in place from the first line of identity code.
 
@@ -44,7 +44,7 @@ Statuses as of the PO acceptance pass on 2026-12-07 (merged tree 91eebc6), updat
 | PD-015 | NICOP MRZ to identity fields (document number ≠ identity number) | android-native-dev | V0.2 | In QA (AC6 met per D-27; Done on merge) |
 | PD-016 | Bilingual front parser: label-anchored fields | android-native-dev | V0.2 | Done |
 | PD-017 | Front parser: Father vs Husband relation | android-native-dev | V0.2 | In QA (review fixes QA-PD017-1..4, 2 security lows; OQ-28/29) |
-| PD-018 | Exact age-of-majority check | rn-dev | V0.3 | Done |
+| PD-018 | Exact age-of-majority check | rn-dev | V0.3 | Reopened (AC3 default 16 → 18, D-29) |
 | PD-019 | Duplicate lookup by per-event HMAC reference | rn-dev (lookup) / android-native-dev (Keystore HMAC provider, PD-061) | V0.3 | Done (CI), AC5 [PILOT] open, native provider is PD-061 |
 | PD-020 | Redacted logger and PII pattern scanner (review blockers + fatal-error reset D-15) | rn-dev (logger, error handler) / qa-engineer (scanner) | V0.3 | In progress (AC5 pilot, AC23–26) |
 | PD-008 | Field build refuses the public debug signing key (H1) + owner-held field key (D-12) | lead-dev | E0 | In progress (AC5, AC9, AC10) |
@@ -145,7 +145,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-007 — ADR-001: parsing/HMAC location and bridge payload contract
 - As an **agent**, I want a clear split between native and JS, so that speed targets and the no-image/no-PII-at-rest invariants are both met.
-- Ref: PLAN §3, CLAUDE.md "No images over the JS bridge". Status: **In QA**, all ACs met, pending merge (PO, 2026-12-08); it becomes Done on merge. AC1–3 are met by ADR-0001 and A1 (security sign-off on §8.3/§8.4). AC4–5 are met by amendment A2 (2026-12-08); its security review passed and all follow-ups were applied. Check at merge: §4.2 must state that a `proposed` field needs agent confirmation (PD-037) before any public use (PD-017 security review). Owner: lead-dev (review: security-reviewer). Deps: none.
+- Ref: PLAN §3, CLAUDE.md "No images over the JS bridge". Status: **In QA**, all ACs met, pending merge (PO, 2026-12-08); it becomes Done on merge. AC1–3 are met by ADR-0001 and A1 (security sign-off on §8.3/§8.4). AC4–5 are met by amendment A2 (2026-12-08); its security review passed and all follow-ups were applied. Check at merge: §4.2 must state that a `proposed` field needs agent confirmation (PD-037) before any public use (PD-017 security review). Later note for lead-dev (agent-UI security review, 2026-12-08; does not block PD-007): ADR-0001 §4.5 should state that JS strings cannot be zeroed. Identity values in JS can only be dropped and left to Hermes garbage collection, so "overwritten in memory" applies to native buffers only. Owner: lead-dev (review: security-reviewer). Deps: none.
 - AC
   1. Given `docs/adr/0001-*.md` (ADR naming `NNNN-title.md`), then it decides where these run: ID normalization, ID candidate search, MRZ parse, front parse, majority, HMAC computation (Keystore key) and duplicate lookup. It gives reasons in terms of T-dup, T-fields and testability in CI.
   2. It defines the native-to-JS payload schema (corners, state, quality, fields + confidences) and states whether raw OCR text or MRZ lines may cross the bridge. If they may, it says how they are kept memory-only and cleared.
@@ -171,6 +171,12 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
   9. (SR-M1, D-26) Given any `-Pandroid.injected.signing.*` property (Android Studio injected signing), when `assembleField` runs, then the build fails with a named rule. Given the packaged field APK, then its signer certificate SHA-256 is checked against the pinned field certificate (apksigner), not only the Gradle signing config.
   10. (SR-M2) Given the field signing build, then signing passwords are kept out of Gradle's configuration cache and task inputs (or the configuration cache is disabled for that task), and `--scan` is never used (documented and refused in CI). The signing-files check also fails on tracked `storePassword=` / `keyPassword=` lines, `*_STORE_PASSWORD`-style variables, and PKCS12/JKS files under any name (detected by content magic, not extension). Seeded test per case.
 - Precondition for any real-card use (SR-H2, D-26): PD-020 AC23–AC24 Done, in addition to AC5 and D-13.
+- Field distribution precondition (agent-UI security review, 2026-12-08): no field APK that contains the PD-037 screens may be distributed or used at an event until all of the following are Done:
+  - **PD-063** agent PIN check. Today any 4–6 digits unlock.
+  - **PD-070** supervisor PIN.
+  - **PD-019** persisted registry and duplicate lookup. Today tickets restart at 1 on each launch, and manual lookups always answer "new".
+  - **PD-038** persisted manual-lookup rate limit. Today it is in memory only.
+  - **PD-025** `FLAG_SECURE` plus no recents screenshot.
 
 ### PD-021 — Field manifest check becomes an allowlist (M1)
 - As a **supervisor**, I want the field manifest checked against what is allowed rather than against a list of known bad entries, so that a new library cannot add a permission or an exported component unnoticed.
@@ -376,11 +382,11 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 
 ### PD-018 — Exact age-of-majority check
 - As an **agent**, I want the app to tell me instantly and exactly whether the participant is of age, so that I never have to calculate.
-- Ref: PLAN §5.A.4, §4.C.5. Status: **Done** (PO, 2026-12-07: `majority.test.js` covers AC1–5, including both leap-day rules, `config_missing` fail-closed, the result shape `{status, reasonCode, birthYear}`, and the redacted refusal log). Owner: rn-dev (ADR-0001). Deps: PD-013.
+- Ref: PLAN §5.A.4, §4.C.5. Status: **Reopened, AC3 only** (PO, 2026-12-08, D-29). AC1, AC2, AC4 and AC5 stay met (`majority.test.js`). AC3's event-creation default changed from 16 to 18. The default constant and the test "event-creation defaults are 16 / event_day / mar1" must be updated to 18 (rn-dev). The pure function is unchanged, because it never applies a default. Owner: rn-dev (ADR-0001). Deps: PD-013.
 - AC
   1. Given an event with `majorityAge = N` and reference date R, when DOB is exactly N years before R, then the result is `eligible`. One day later, it is `underage`.
   2. Given a DOB of 29 Feb, then the non-leap-year rule follows the event configuration `leapDayRule` (`feb28|mar1`). Event creation defaults it to `mar1` (proposed, D-6). Example (fictitious): `majorityAge = 18`, DOB 29.02.2008, R = 28.02.2026 gives `underage` and R = 01.03.2026 gives `eligible`.
-  3. Given the event configuration, then `majorityAge` defaults to **16** at event creation (provisional, D-6) and is editable per event. `referenceDateRule` (`event_day|registration_day`) defaults to `event_day` (proposed, D-6). The pure function receives all three values explicitly and fails closed with `config_missing` if any is absent. It never applies a default itself.
+  3. Given the event configuration, then `majorityAge` defaults to **18** at event creation (D-29, supersedes D-6's provisional 16) and is editable per event (admin "Minimum age"). `referenceDateRule` (`event_day|registration_day`) defaults to `event_day` (proposed, D-6). The pure function receives all three values explicitly and fails closed with `config_missing` if any is absent. It never applies a default itself.
   4. The result is `{ status, reasonCode }` plus `birthYear` only. The full DOB is not part of the returned or persisted object.
   5. A refusal produces a redacted log entry (reason code, ticket/attempt id) per PD-020.
 
@@ -393,6 +399,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
   3. Given the same ID in a different event, then the result is `new` (per-event key gives a different reference).
   4. Given an index of 10,000 references, then CI lookup (excluding HMAC) is ≤ 20 ms p95 in Node (internal budget toward T-dup).
   5. [PILOT] On an entry-level phone, the time from stable ID to the duplicate verdict, including Keystore HMAC and SQLite, is < 200 ms p95.
+  - Follow-up from the agent-UI security review (2026-12-08), for the persisted registry: a proposed Father/Husband relation and the gender are stored only after explicit agent confirmation (PD-037 item 5). An unconfirmed value is never written to the registry. The persisted registry is also a field-distribution precondition (see PD-008).
 
 ### PD-020 — Redacted logger and PII pattern scanner
 - As a **participant**, I want my number, name and birth date never written to logs or exports, so that a lost phone or shared log doesn't expose me.
@@ -422,8 +429,8 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
   17. Given the scanner process is killed or exits abnormally, then the gate fails (it never counts as zero hits).
   18. Given JSON logs or exports, then `\uXXXX` escapes are decoded before scanning (an escaped Urdu-digit ID is flagged).
   Fatal-error recovery (D-15, owner option (a), field build; same global handler as AC8):
-  19. Given a fatal JS error during a registration in the field build, then the app returns to the registration start screen. The in-progress registration is discarded: no partial record is written and the scanner session is reset.
-  20. Given that reset, then a neutral notice is shown (EN/UR, PD-039). It holds no error message, stack, code or participant data.
+  19. Given a fatal JS error during a registration in the field build, then the app returns to the registration start screen. The in-progress registration is discarded: no partial record is written and the scanner session is reset. **Amended by D-30 (2026-12-08):** the reset goes to the PIN lock first (PD-063), and only after unlock does the Start screen show the reset banner. A crash never bypasses the lock. Test: a fatal error while unlocked lands on the PIN lock, not on Start.
+  20. Given that reset, then a neutral notice is shown (EN/UR, PD-039). It holds no error message, stack, code or participant data. **Amended by D-30:** the banner text is the approved design's, "Something went wrong. The current registration was not saved. Please scan again." The Urdu text is a draft pending native-speaker review. It is shown in the active language only and replaces the persona-reviewed "The app restarted…" banner text. The AC21 locked-screen wording is unchanged.
   21. Given more than 3 fatal errors within a rolling 60 s window, then the app stops resetting and shows a static error screen that holds no participant data (loop guard). Test: 4 errors in 60 s show the static screen; 3 errors in 60 s, or 4 spread over more than 60 s, do not. (F-1d, D-17) The static screen shows the supervisor contact entered at event setup (event configuration field, not participant data). Given none was entered, it shows a neutral "call your supervisor" line.
   Native error path (SR-H2, D-26; **blocks any real-card use**, PD-008 precondition):
   23. Given the field build, then a ReactHost exception handler logs `errorCode` only, and a native default uncaught-exception handler does the same, so neither RN's C++ `JsErrorHandler` (`JavascriptException`, including errors thrown before `install.js` runs) nor AndroidRuntime writes a message or stack to logcat.
@@ -440,7 +447,20 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 - **PD-035** Convex ID-1 quad detection (ratio 1.586 ± 12 %, any rotation), overlay events ≤ 10/s, no false contour on patterned fabric. T-detect [PILOT]. §4.B.2, §9.3–4.
 - **PD-036** Duplicate alert shown before the form, with ticket + origin device and no PII. T-dup [PILOT]. §5.A.1, §9.5. Persona finding F-1 (D-17) adds:
   1. (F-1c) Given a fatal reset (PD-020 AC19) after a committed Confirm, when a rescan within N minutes of the reset hits a duplicate of that same last committed ticket on this device, then the alert reads "Already registered just now — ticket #NNNN" (EN/UR), not the normal duplicate wording. N is an event setting with a default set by lead-dev and checked by the field-agent persona. Any other duplicate, or the same one after N minutes, uses the normal wording. Ticket number only; no name, ID or date.
-- **PD-037** Keyboard-free confirmation screen: confidence highlighting, one-gesture validate, only uncertain fields editable, and essential-uncertain blocks validation. T-reg [PILOT]. §5.A.2, §9.5. Owns the Confirm → commit step. Persona finding F-1 (D-17) adds:
+- **PD-037** Keyboard-free confirmation screen: confidence highlighting, one-gesture validate, only uncertain fields editable, and essential-uncertain blocks validation. T-reg [PILOT]. §5.A.2, §9.5. Owns the Confirm → commit step. **UI status (2026-12-08):** the owner's Claude Design for the agent screens is being implemented on branch `feat/PD-037-agent-ui` (in review), including the D-28 presence tick and the "Photo doesn't match" refusal.
+  - The screens are driven by an injected scan source. Fictitious demo data exists in debug only, never in the field build.
+  - They wait on the native scanner (PD-033/PD-034), HMAC lookup (PD-019/PD-038), PIN auth (PD-063) and event setup (PD-078). This story is not Done until they are wired.
+  - Open follow-ups:
+    - Real SVG icons need a dependency decision on `react-native-svg` in the field build (lead-dev + security-reviewer, PD-022 allowlist).
+    - A `correctedFrom` index for the "Corrected" underline needs an ADR-0001 §4.2 amendment (lead-dev).
+    - Nothing triggers the ticket-limit refusal yet (PD-060).
+    - (Security review, 2026-12-08) The expiry row is not editable. As a result, an uncertain expiry that parses as past causes a refusal based on an OCR guess, and a missing expiry passes the expired-card check silently. A rule is needed for uncertain and missing expiry (editable or confirm-required, and the outcome when it is missing). This depends on OQ-4 (expired-card rule) and PD-060. Until then, an uncertain or missing expiry must never cause an automatic refusal or a silent pass. It goes to agent review.
+    - (Security review) A proposed relation and the gender need explicit agent confirmation before storage (item 5; recorded at PD-019).
+    - (Security review) New CI checks:
+      - Field-bundle check that the demo data is absent from the field build (rn-dev is adding the script).
+      - Font hash check of the bundled fonts against `assets/fonts/SOURCES.txt` (lead-dev).
+      - Both run in `ci:js` or `ci:android` and fail with a named rule.
+  Persona finding F-1 (D-17) adds:
   1. (F-1a) Given Confirm is tapped, then the registration commit is a single atomic transaction: the participant row, its HMAC reference and its ticket all exist, or none of them do. Test: a fatal error or process kill injected at each step of the commit leaves either a complete ticket or nothing, never a partial record or a reserved ticket number without a participant.
   2. (F-1b) Given a fatal reset (PD-020 AC19) or a restart after a crash, then the start screen shows the outcome of the last Confirm: "Last registration saved, ticket #NNNN" or "Last registration NOT saved — scan again" (EN/UR). It shows the ticket number only, never a name, ID or date.
   3. (F-1b) Given that outcome, then it is derived only from persisted business state: a confirm-attempt marker written at the Confirm tap (attempt id and time, no identity data) and the ticket committed for that attempt, if any. It never reads in-memory identity data. Given no Confirm was tapped before the reset, then no outcome line is shown.
@@ -448,7 +468,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
   5. (PD-017 security review, MEDIUM) The parser can mark `relationType` `proposed` from the label alone, and gender can be misread independently. So: given a registration, a relation wording ("Son of / Daughter of / Wife of", EN/UR) is derived and stored for display only after the agent has explicitly confirmed **both** `relationType` and `gender` on this screen. Given either one is unconfirmed or `unknown`, then no relation wording exists for that participant. Tests: a proposed-but-unconfirmed relation or gender yields no wording. A confirmed `husband` with a confirmed `male` gender also yields no wording; it is flagged for review instead.
   6. (D-28) Given the confirmation screen, then Confirm is disabled until the agent ticks a required "Person present and matches the card photo" control (EN/UR). Given a mismatch, then a "Refuse: photo doesn't match" action ends the registration. It records a reason code only, with no identity data in the log, and the PD-020 gate applies. The tick is not stored per participant beyond the commit itself, or at most as a boolean. This is a manual human check: no face recognition and no biometric processing, and no image is stored or sent.
 - **PD-038** Manual entry fallback reachable in one gesture, numeric keypad, `#####-#######-#` mask, same normalization/dup path. §5.A.5. Review M3/L3 additions: the ID is typed on an **in-app numeric keypad** (no system IME sees it); every other text field has autofill, autocorrect and personalized learning off (`importantForAutofill=no`, `autoCorrect=false`, IME no-personalized-learning flag). Manual duplicate lookups are rate-limited per agent session (threshold set by lead-dev, then locked until supervisor PIN), and the audit stores the count only, never the looked-up reference. AC added by the ADR-0001 A2 security review (2026-12-08): given manual `hmacReference` lookups, the rate-limit counter is persisted in SQLite per device and per event over a sliding window. It survives force-stop, app restart and agent re-login, and only the supervisor PIN resets it. Test: the count is unchanged after a force-stop and restart, and an agent re-login does not reset it. The threshold and window are set by lead-dev.
-- **PD-025** App-wide `FLAG_SECURE` (review M3). As a **participant**, I want no screen of the app to be captured by screenshots, screen recording or the recents preview, so that my card and data never leave the app as an image. §5.B.2–3. Owner: android-native-dev. Deps: PD-001. Must be Done before PD-033 shows a camera preview. Draft AC:
+- **PD-025** App-wide `FLAG_SECURE` (review M3). As a **participant**, I want no screen of the app to be captured by screenshots, screen recording or the recents preview, so that my card and data never leave the app as an image. §5.B.2–3. Owner: android-native-dev. Deps: PD-001. Must be Done before PD-033 shows a camera preview, and (agent-UI security review, 2026-12-08) before any distributed field APK containing the PD-037 identity screens and before any real-card use. Draft AC:
   1. Given `MainActivity.onCreate`, then `FLAG_SECURE` is set before the first frame, for every screen.
   2. Given API 33+, then `setRecentsScreenshotEnabled(false)` is called. Given older APIs, the recents thumbnail is blank because of `FLAG_SECURE`.
   3. Given the Live screen (PD-073), then it is the only screen allowed to clear the flag, and only while it shows ticket numbers (or opted-in public names).
@@ -461,7 +481,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
   5. It lists the key set from P-1 (K_ref, K_enc, per-device signing key, admin signing key, per-device DB key), each key's rotation rule, and that purge deletes all keys.
   6. Status of the ADR stays "Proposed" until the owner confirms P-1.
   - **Update D-16 (2026-12-07):** the owner chose their own key design (PD-078); lead-dev writes it as `docs/adr/0004`. ADR-0004 must state which of AC1–AC5 above it keeps, changes or drops, with reasons, and security-reviewer reviews it against H3. PD-024 is closed into PD-078 once ADR-0004 is accepted; until then it stays Draft.
-- **PD-039** i18n EN/UR, Urdu RTL, numbers and IDs rendered LTR. §1 (Langues).
+- **PD-039** i18n EN/UR, Urdu RTL, numbers and IDs rendered LTR. §1 (Langues). UI status (2026-12-08): the agent screens on `feat/PD-037-agent-ui` (in review) carry EN/UR strings. Every Urdu string is a **DRAFT** pending the owner's native-speaker review, which is required before this story can be accepted. The screens run on an injected scan source (see PD-037).
 
 ### Later — V0.2 (Draft)
 - **PD-050** Deskew to ~1712×1080 in memory + text-based orientation fallback + fully Urdu front (Tesseract `urd` conditional). Needs OQ-8. §4.B.2–3, §4.C.1. Constraint from PD-003 AC4: the `check-scanner-file-io` guard forbids file paths in the scanner package, so the `urd` data loads from assets or an ADR decides the exception first.
@@ -571,6 +591,8 @@ Multi-device exchange is by encrypted file shared through any channel (D-5). Fil
   - PD-073 adds the same check at prize hand-over, after the P-2 rescan.
   - PD-060 sets the per-person cap default to 1.
   - OQ-4 is partly resolved; the expired-card rule stays open.
+- **D-29 (2026-12-08, owner)** The default age of majority is **18**. This supersedes D-6's provisional 16. It stays a per-event setting (admin "Minimum age"). PD-018 AC3 is updated and OQ-3 is partly answered. Legal confirmation and the reference-date and leap-day defaults stay open.
+- **D-30 (2026-12-08, owner)** After a fatal reset, the app returns to the PIN lock first; after unlock, the Start screen shows the reset banner. A crash never bypasses the lock. The banner text is the approved design's, "Something went wrong. The current registration was not saved. Please scan again." (EN/UR, Urdu draft), shown in the active language only. It replaces the persona-reviewed "The app restarted…" banner text. Amends PD-020 AC19–AC20.
 
 ## Proposed decisions (security review) — awaiting owner confirmation
 Not final. Stories that depend on them may be refined against them but cannot be marked Ready on that basis until the owner confirms.
@@ -589,8 +611,8 @@ Not final. Stories that depend on them may be refined against them but cannot be
 |---|---|---|---|
 | OQ-1 | ~~Do the legacy PWA/pilot/spec docs exist elsewhere?~~ **Resolved by D-4**: not viable, fresh build. | — | — |
 | OQ-2 | *Narrowed by D-5 (file exchange needs no INTERNET).* Still open for later: Android needs the `INTERNET` permission for any socket, including isolated-LAN sync (§6.3) and serving Live to a browser (§6.6). How do we reconcile this with "no INTERNET in field build"? Options include a separate admin/sync variant, or the permission plus a provable no-route policy. | Lead-dev + security-reviewer, owner decides | PD-077 only |
-| OQ-3 | *Partly answered by D-6 (16, provisional, configurable).* Still open: legal confirmation of the majority age; confirm or change the proposed defaults (reference date = event day, `leapDayRule = mar1`); participant information. | Owner / legal | PD-081 (PD-018 not blocked: it uses the defaults) |
-| OQ-4 | Expired-card rule (refuse / warn / grace period). ~~Default per-person cap~~ **partly resolved by D-28: the cap defaults to 1 (one participation per ID).** The expired-card rule stays open. | Owner | PD-060 |
+| OQ-3 | *Default answered by D-29: 18, configurable per event (supersedes D-6's provisional 16).* Still open: legal confirmation of the majority age; confirm or change the proposed defaults (reference date = event day, `leapDayRule = mar1`); participant information. | Owner / legal | PD-081 (PD-018 not blocked: it uses the defaults) |
+| OQ-4 | Expired-card rule (refuse / warn / grace period), including what happens when the expiry is uncertain or missing on the scan (agent-UI security review, PD-037 follow-up). ~~Default per-person cap~~ **partly resolved by D-28: the cap defaults to 1 (one participation per ID).** The expired-card rule stays open. | Owner | PD-060 |
 | OQ-5 | Retention period and purge procedure for references, birth years and business fields. | Owner / legal | PD-080 |
 | OQ-6 | POC identifier structure and dedup rules versus CNIC/NICOP. | Owner (NADRA source) | PD-052 |
 | OQ-7 | What exactly is the "suffixe" stored per PLAN §7 (which digits, how many, what for)? | Owner | DATA_MODEL, PD-061 |
