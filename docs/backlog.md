@@ -176,7 +176,8 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-075, P
   - **PD-070** supervisor PIN.
   - **PD-019** persisted registry and duplicate lookup. Today tickets restart at 1 on each launch, and manual lookups always answer "new".
   - **PD-038** persisted manual-lookup rate limit. Today it is in memory only.
-  - **PD-025** `FLAG_SECURE` plus no recents screenshot.
+  - **PD-025** `FLAG_SECURE` plus no recents screenshot (AC5: admin screens too).
+  - **Admin lock** (admin-shell security review H1, 2026-12-08): PD-086 AC5b / PD-070 AC7. Any APK that contains the admin shell needs it Done before field use.
   - Admin-mode dependencies (D-31): PD-070 needs PD-082/PD-083 (supervisor PIN set at creation); the PD-038 lock needs PD-091 to reset; a persisted registry (PD-019) needs a real event `K_ref` from PD-083 + PD-061 (admin) or PD-085 (agent). Any APK with pairing also needs ADR-0004 Accepted (SR-H1). See "Admin V1 slice".
 
 ### PD-021 — Field manifest check becomes an allowlist (M1)
@@ -475,6 +476,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-075, P
   2. Given API 33+, then `setRecentsScreenshotEnabled(false)` is called. Given older APIs, the recents thumbnail is blank because of `FLAG_SECURE`.
   3. Given the Live screen (PD-073), then it is the only screen allowed to clear the flag, and only while it shows ticket numbers (or opted-in public names).
   4. Instrumented test asserts the window flag on the root activity. [PILOT] A screenshot and a screen recording on a field build show a black app window.
+  5. (Admin-shell security review, 2026-12-08) Scope explicitly includes the admin screens: create event, admin home, supervisor tools and pairing. The instrumented test asserts the flag on each.
 - **PD-024** ADR-0001 §6 amendment: QR pairing (review H3, OQ-16/P-1). As a **supervisor**, I want pairing that a rogue admin screen or a photographed QR cannot hijack, so that per-event keys reach only the devices I approve. §6.2. Owner: lead-dev (review: security-reviewer). Deps: PD-007. Gates PD-061, PD-071, PD-074. Draft AC:
   1. Given the amended ADR, then pairing runs fully native (no key, share or transcript crosses the bridge; JS receives state and the SAS digits only), and ADR-0001 §4 is amended to say so.
   2. It specifies P-256 ECDH + HKDF, a SAS derived from the transcript hash and confirmed on **both** devices, QR1 single-use with a 2-min TTL, and AEAD associated data binding transcript hash, event id, device code and expiry.
@@ -573,6 +575,8 @@ One APK, two modes per device: **admin** (creates the event, holds `E_adm`, auth
   5. Given the first pairing or the first registration has happened, then the rules (minimum age, cap, display) are read-only (D-37). Changing a rule means a new event. Event name and supervisor contact stay editable.
   6. Given the event name, then it never appears in logs, batch file names (PD-075) or the cleartext batch header (PD-074 AC8).
   7. Given the created event, then the admin device is registered as device **A01**; agents get A02–A11 (PLAN §1, §6.1; D-32, D-37).
+  8. (Admin-shell review, native validation) Given a create or rename call, then the native PakStore re-validates the event name (required, 1–60 chars) and rejects an invalid one with `E_STORE_INVALID_VALUE`, not only the JS form. Test: the native method called directly with an empty and a 61-char name persists nothing.
+- Open UI work (admin-shell review M3, 2026-12-08): on `feat/PD-082-admin-shell` the form still lacks the supervisor PIN (AC1, PD-070 AC2) and the supervisor contact (AC1). AC1 is not met until both are present.
 
 ### PD-070 — Local roles and PINs: admin, agent, supervisor
 - As a **supervisor**, I want destructive and exceptional actions to need my own PIN, so that one agent alone cannot delete data, reset safeguards or change a draw.
@@ -585,6 +589,8 @@ One APK, two modes per device: **admin** (creates the event, holds `E_adm`, auth
   4. Given each supervisor action — abandon event (PD-092), reset the manual-lookup lock (PD-091), revoke a device (PD-071), closure exception (PD-072), cancel/replace a draw result (PD-073) — then the agent or admin PIN alone is refused. One test per action.
   5. Given a correction, invalidation or exception, then a reason code from the closed list (PD-020 AC11) is logged with role and device code, never identity data.
   6. Given an agent device, then close, draw and hand-over do not exist (PD-082 AC5).
+  7. (Admin-shell review H1, **PD-008 field-use precondition**) Given the admin device, then the admin lock follows PD-086 AC5b (cold start, fatal reset, background, leaving A01 via "Admin home"), and A01's agent PIN is refused as the admin PIN (ADR-0004 L13).
+  8. (Admin-shell review H2) Given any supervisor action (AC4, PD-091, PD-092), then the supervisor PIN is verified by the native module right before that one action (ADR-0001 A4 §11.1: 30 s, single-call window); there is no multi-action "tools session". Given `locked` / `retryAfterSec` from the native verifier, then both are shown to the user. Given the app goes to background or the user leaves supervisor tools, then any pending authorization is dropped. QA verifies against the native module, not a JS fake (rn-dev is doing the UI on `feat/PD-082-admin-shell`). Test: two privileged actions in a row need two PIN entries; an action after 30 s is refused.
 
 ### PD-084 — Admin: pair an agent device (screen)
 - As an **admin**, I want to pair an agent phone in a few gestures with a code we both check, so that only phones I approve receive the event key.
@@ -627,6 +633,7 @@ One APK, two modes per device: **admin** (creates the event, holds `E_adm`, auth
   4. Given the dashboard, then it offers: Pair device, Import batch, Send index to agents (PD-075), Register as A01 (opens the agent flow under the agent PIN, D-33), Close registration, Draw (enabled only after closure), Hand-over, Supervisor tools. No Live action in V1 (D-34).
   6. (D-33) Given a draw is locked or in progress, or a hand-over is open, then "Register as A01" is disabled. Test: it is disabled from snapshot lock until the hand-over screen is left.
   5. Given the app goes to background, then the dashboard is locked behind the admin PIN on return (PD-063 rules).
+  5b. (Admin-shell security review H1, 2026-12-08, **PD-008 field-use precondition**) Given admin home or the create-event flow, then the admin PIN is required on: cold start; after a fatal reset (D-30 applies to the admin phone too); return from background; and leaving the A01 agent flow via "Admin home". Given A01's agent PIN (which differs from the admin PIN, ADR-0004 L13), then it never opens admin home. Tests: one per entry path, plus a fatal-reset test starting from an admin device state (lands on the admin PIN lock, never on admin home).
 
 ### PD-091 — Supervisor tools (any device)
 - As a **supervisor**, I want to clear a locked manual lookup and unlock a locked agent PIN on the spot, so that a queue does not stop while staying protected against lookup abuse.
@@ -635,6 +642,7 @@ One APK, two modes per device: **admin** (creates the event, holds `E_adm`, auth
   1. Given the manual-lookup lock (PD-038), then "Reset lookup lock" after the supervisor PIN resets the persisted counter. The audit stores time, device code and the count before reset, never a reference.
   2. Given a locked agent PIN, then the supervisor PIN unlocks it and the agent sets a new PIN (D-30 order is kept: a crash still lands on the PIN lock).
   3. Given the tools screen, then it also links to Abandon event (PD-092) and shows the supervisor contact (PD-083).
+  4. (Admin-shell review H2) Given each tool action (reset lookup lock, unlock agent PIN), then the supervisor PIN is verified natively right before it, per PD-070 AC8 (single-call 30 s window, no tools session, `locked`/`retryAfterSec` shown, lock on background or leaving tools).
 
 ### PD-092 — Abandon event (moved from PD-078 AC9c)
 - As a **supervisor**, I want to wipe an event from a phone when the admin phone is lost, so that keys and registrations do not linger on agent phones.
@@ -642,6 +650,8 @@ One APK, two modes per device: **admin** (creates the event, holds `E_adm`, auth
 - AC
   1. (= PD-078 AC9c) Given an agent device, then "Abandon event" needs the supervisor PIN (agent PIN refused) and an EN/UR warning that unsent registrations will be lost; it deletes that event's keys, DB rows and pending export files. Test: afterwards no key, row or file for the event remains, and the device can join a new event.
   2. (D-37, **after Admin V1**) Given the admin device, then abandon needs the supervisor PIN plus typing the event name, and applies the same crypto-shredding as AC1. In Admin V1 the admin device has no abandon action.
+  3. (Admin-shell review H2) Given "Abandon event", then the supervisor PIN is verified natively right before the wipe, per PD-070 AC8.
+  4. (Admin-shell review, native validation) Given an abandon call on an admin-mode device in V1 (D-37), then the native PakStore refuses it itself, whatever JS sends. Test: calling the native method directly on an admin device state is rejected and nothing is deleted.
 
 ### PD-093 — Agent: "Finish event on this phone" (+ 7-day auto-erase)
 - As a **supervisor**, I want each agent phone to erase the event once its data is safely with the admin, or automatically a week after the event, so that keys and registrations never linger on agent phones.
