@@ -1,0 +1,21 @@
+Bundled fonts (PD-037 agent UI). All under the SIL Open Font License 1.1;
+the licence texts are next to the fonts (OFL-*.txt).
+
+Source: github.com/google/fonts, branch main at commit
+1179807583d55291a13604e30b6affd988d08bb4 (fetched 2026-12-08).
+
+AtkinsonHyperlegible-Regular.ttf  ofl/atkinsonhyperlegible/AtkinsonHyperlegible-Regular.ttf
+  sha256 7fb917c89019896d0b52ee84b7cbb3304c18cb90b19a62f5e32712bd23e97669
+AtkinsonHyperlegible-Bold.ttf     ofl/atkinsonhyperlegible/AtkinsonHyperlegible-Bold.ttf
+  sha256 5a3b0c8cc8ca545155150b4512a1fa248298df121c50d6557e651e61fbdab92f
+NotoNastaliqUrdu.ttf              ofl/notonastaliqurdu/NotoNastaliqUrdu[wght].ttf
+  sha256 98a4787f34eb6fde57fb9a1121a8f216301196ab0da98ea110cad581be8abbcd
+OFL-AtkinsonHyperlegible.txt      ofl/atkinsonhyperlegible/OFL.txt
+OFL-NotoNastaliqUrdu.txt          ofl/notonastaliqurdu/OFL.txt
+
+Note: google/fonts ships Noto Nastaliq Urdu only as a variable font
+(wght 400-700), renamed here to NotoNastaliqUrdu.ttf so React Native can
+reference it as fontFamily 'NotoNastaliqUrdu'. Android loads the default
+instance (400); bold Urdu text is requested with fontWeight '700' and may be
+synthesized. Static Regular/Bold files from notofonts/nastaliq releases can
+replace it later (one file name change in mobile/src/ui/theme.js).

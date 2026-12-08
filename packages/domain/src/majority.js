@@ -12,7 +12,7 @@
  * - All three config values are required and validated. The function never
  *   applies a default (AC3): any absent value fails closed with
  *   'config_missing'. Defaults for *event creation* are exported separately
- *   (DEFAULT_MAJORITY_CONFIG, D-6).
+ *   (DEFAULT_MAJORITY_CONFIG, D-6, D-29).
  * - The reference date R is chosen by `referenceDateRule`: 'event_day' uses
  *   `eventDay`, 'registration_day' uses `registrationDay`. Both are injected
  *   (no clock is read here).
@@ -46,11 +46,13 @@ const LEAP_DAY_RULES = Object.freeze(['feb28', 'mar1']);
 const MAX_MAJORITY_AGE = 120;
 
 /**
- * Event-creation defaults (D-6: 16 provisional; event_day and mar1 proposed,
- * OQ-3 open). For the event form only; checkMajority never reads these.
+ * Event-creation defaults. majorityAge: D-29 (2026-12-08, owner): 18,
+ * supersedes D-6's provisional 16; still a per-event setting. event_day and
+ * mar1 proposed (D-6, OQ-3 open). For the event form and the agent UI's
+ * fallback only; checkMajority never reads these.
  */
 const DEFAULT_MAJORITY_CONFIG = Object.freeze({
-  majorityAge: 16,
+  majorityAge: 18,
   referenceDateRule: 'event_day',
   leapDayRule: 'mar1',
 });

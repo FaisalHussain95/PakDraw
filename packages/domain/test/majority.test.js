@@ -102,9 +102,9 @@ describe('checkMajority (PD-018)', () => {
   });
 
   describe('AC3: configuration, no defaults applied', () => {
-    it('event-creation defaults are 16 / event_day / mar1 (D-6)', () => {
+    it('event-creation defaults are 18 (D-29) / event_day / mar1 (D-6)', () => {
       expect(DEFAULT_MAJORITY_CONFIG).toEqual({
-        majorityAge: 16,
+        majorityAge: 18,
         referenceDateRule: 'event_day',
         leapDayRule: 'mar1',
       });
