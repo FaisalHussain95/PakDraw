@@ -4,3 +4,5 @@ mobile/android/
 mobile/vendor/
 **/build/
 specimens-private/
+# Agent worktrees and settings: never part of repo-wide checks
+.claude/

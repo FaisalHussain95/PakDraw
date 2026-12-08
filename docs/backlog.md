@@ -83,7 +83,7 @@ Owners of PD-011…PD-019 set by ADR-0001 (`docs/adr/0001-parsing-hmac-location-
 
 ## Later (Draft, one-liners)
 
-V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, PD-071, PD-075, PD-076, PD-072, PD-073, then PD-077 (LAN, blocked) · V1: PD-080, PD-081 (see epics).
+V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-075, PD-076, then PD-077 (LAN, blocked) · V0.4-A Admin mode (D-31, order in "Admin V1 slice"): PD-082, PD-083 (Ready), PD-070, PD-091, PD-084, PD-085, PD-071, PD-086, PD-072, PD-073, PD-088, PD-089, PD-093, PD-092, PD-094 (before new native deps), then PD-090, then PD-087 after PD-077 (D-34) · V1: PD-080, PD-081 (see epics).
 
 ---
 
@@ -177,6 +177,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
   - **PD-019** persisted registry and duplicate lookup. Today tickets restart at 1 on each launch, and manual lookups always answer "new".
   - **PD-038** persisted manual-lookup rate limit. Today it is in memory only.
   - **PD-025** `FLAG_SECURE` plus no recents screenshot.
+  - Admin-mode dependencies (D-31): PD-070 needs PD-082/PD-083 (supervisor PIN set at creation); the PD-038 lock needs PD-091 to reset; a persisted registry (PD-019) needs a real event `K_ref` from PD-083 + PD-061 (admin) or PD-085 (agent). Any APK with pairing also needs ADR-0004 Accepted (SR-H1). See "Admin V1 slice".
 
 ### PD-021 — Field manifest check becomes an allowlist (M1)
 - As a **supervisor**, I want the field manifest checked against what is allowed rather than against a list of known bad entries, so that a new library cannot add a permission or an exported component unnoticed.
@@ -194,7 +195,8 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 - Ref: PLAN §3 (ML Kit bundled, no downloadable modules); review M2 (`scripts/check-field-deps.js`). Status: **Ready**. Owner: lead-dev (review: security-reviewer). Deps: PD-004, PD-005.
 - AC
   1. Given the resolved field runtime classpath, then every artifact matches an exact `group:name` allowlist. Unknown artifacts fail with a named rule. The bundled ML Kit transitive set (e.g. `play-services-mlkit-text-recognition-common`, `firebase-components`) is listed explicitly instead of being caught by a prefix rule.
-  2. Given the graph or the merged manifest, then any `com.google.android.datatransport` artifact, service or receiver fails the check, or is removed in the field manifest (`tools:node="remove"`) and the check verifies the removal.
+  2. Given the graph or the merged manifest, then any `com.google.android.datatransport` artifact, service or receiver fails the check, or is removed in the field manifest (`tools:node="remove"`) and the check verifies the removal. **Amended by D-41:** ML Kit's usage-reporting component is kept and allow-listed by exact coordinate and component name (it stores local usage counts only, never identity data). Any other datatransport artifact or component still fails.
+  6. (D-41) android-native-dev produces the real resolved ML Kit text-recognition dependency graph **early**, before ML Kit work lands. It will likely fail the tightened check; ML Kit text recognition does not ship in a field build until the exclude or the waiver is reviewed by security-reviewer.
   3. Given the allowlist, then it is built from the actual resolved graph (not from memory) and reviewed by security-reviewer.
   4. Self-tests: one seeded unknown artifact and one datatransport component are reported.
   5. [PILOT] After 50 fictitious scans on a field build, the app data dir (`run-as` is unavailable on field; use a debuggable twin with the same deps, or a rooted test phone) holds no ML Kit/Firebase telemetry queue, no image and no OCR text.
@@ -454,7 +456,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
     - Real SVG icons need a dependency decision on `react-native-svg` in the field build (lead-dev + security-reviewer, PD-022 allowlist).
     - A `correctedFrom` index for the "Corrected" underline needs an ADR-0001 §4.2 amendment (lead-dev).
     - Nothing triggers the ticket-limit refusal yet (PD-060).
-    - (Security review, 2026-12-08) The expiry row is not editable. As a result, an uncertain expiry that parses as past causes a refusal based on an OCR guess, and a missing expiry passes the expired-card check silently. A rule is needed for uncertain and missing expiry (editable or confirm-required, and the outcome when it is missing). This depends on OQ-4 (expired-card rule) and PD-060. Until then, an uncertain or missing expiry must never cause an automatic refusal or a silent pass. It goes to agent review.
+    - (Security review, 2026-12-08) The expiry row is not editable. As a result, an uncertain expiry that parses as past causes a refusal based on an OCR guess, and a missing expiry passes the expired-card check silently. A rule is needed for uncertain and missing expiry (editable or confirm-required, and the outcome when it is missing). This depends on PD-060 (expired cards are always refused, D-36). Until then, an uncertain or missing expiry must never cause an automatic refusal or a silent pass. It goes to agent review.
     - (Security review) A proposed relation and the gender need explicit agent confirmation before storage (item 5; recorded at PD-019).
     - (Security review) New CI checks:
       - Field-bundle check that the demo data is absent from the field build (rn-dev is adding the script).
@@ -490,7 +492,7 @@ V0.2: PD-050, PD-051, PD-052, PD-053 · V0.3: PD-060…PD-063 · V0.4: PD-070, P
 - **PD-053** V0.2 gate: airplane-mode first launch, fictitious CNIC/NICOP fully Urdu + bilingual, OCR time per face, 2 min memory. [PILOT]. §4.B.6, §4.C.5. (TFLite corner detector §4.B.4 is evaluated only if the bench shows OpenCV falls short.)
 
 ### Later — V0.3 (Draft)
-- **PD-060** Queue mode (warm camera, big ticket number) + expired-card and per-person-cap rules with reason codes. The default per-person cap is **1** (D-28: only one participation per ID). Needs OQ-4 (expired-card rule only) and OQ-13. §5.A.3–4.
+- **PD-060** Queue mode (warm camera, big ticket number) + expired-card and per-person-cap rules with reason codes. The default per-person cap is **1** (D-28: only one participation per ID). Expired card: **always refused**, no per-event setting (D-36); an uncertain or missing expiry goes to agent review, never an automatic refusal on an OCR guess and never a silent pass. Needs OQ-13. §5.A.3–4.
 - **PD-061** Per-event Keystore keys (StrongBox if available), encrypted DB, HMAC key never exported (except to paired agent devices of the same event through the pairing QR, D-16/PD-078). §5.B.1. Deps: PD-078 (was PD-024). Review H2 criteria (a leaked K_ref makes every reference reversible by brute force):
   1. Given key creation, then `KeyInfo` security level is TEE or StrongBox. A software-only Keystore blocks the event unless the admin records an exception (reason code, device code) in the audit log.
   2. Given `KeyguardManager.isDeviceSecure() == false`, then the app refuses to create or import event keys and tells the user to set a screen lock.
@@ -521,11 +523,11 @@ Multi-device exchange is by encrypted file shared through any channel (D-5). Fil
   8b. Pre-merge review follow-ups for ADR-0004 (D-26). **SR-H1 blocks ADR-0004 → Accepted** (§5: release W only in a third QR after two-sided code confirmation). Lows: replace or justify the fragile ±10 min clock-skew window; reword "revocation at once" (a revoked device keeps K_ref); add the `E_PAIR_*` codes to the logger's `ERROR_CODES` (PD-020 AC11); `setUnlockedDeviceRequired` does not exist on API 24–27, so state the fallback (also PD-061 AC3).
   9. Given event close or purge, then all event keys are deleted on every device (crypto-shredding, PD-080).
   9b. (D-18) Given event creation on the admin device, then before the event is created the admin sees a clear warning in EN and UR (PD-039) that losing this phone loses the event's data, and must acknowledge it to continue. The app offers no key export, backup or second-admin option.
-  9c. (D-18, ADR-0004 §9) Given the admin phone is lost, then an agent device can **abandon the event**: after **supervisor PIN** confirmation (D-25; an agent PIN alone is refused; PIN rules per PD-063/PD-070) and an EN/UR warning that the device's unsent registrations will be lost, it deletes that event's keys, DB rows and any pending export files (crypto-shredding as in AC9). Test: after abandon, the device holds no key, row or file for that event, and it can join a new event.
+  9c. (Moved to PD-092 AC1 by D-31; text kept for traceability.) (D-18, ADR-0004 §9) Given the admin phone is lost, then an agent device can **abandon the event**: after **supervisor PIN** confirmation (D-25; an agent PIN alone is refused; PIN rules per PD-063/PD-070) and an EN/UR warning that the device's unsent registrations will be lost, it deletes that event's keys, DB rows and any pending export files (crypto-shredding as in AC9). Test: after abandon, the device holds no key, row or file for that event, and it can join a new event.
   10. [PILOT] Two physical phones in airplane mode: the admin creates an event, pairs one agent, the agent registers 5 fictitious participants and is told offline that a 6th attempt with a repeated ID is a duplicate; the admin imports the agent's batch with no rejection.
 
-- **PD-070** Local auth for admin/agent/supervisor. One authoritative device per event. Admin registers as A01. Reasoned corrections/invalidations. §6.1.
-- **PD-071** QR pairing (ephemeral key + fingerprint) shown on the admin device, up to 10 devices, revoke. Pairing establishes the event exchange keys (encryption + per-device signing) over the authenticated channel. HMAC key distribution: D-16 (in the pairing QR). §6.2. Deps: PD-078 (keys and first pairing, ADR-0004). PD-071 keeps what PD-078 does not cover: up to 10 devices, revocation by sequence, device identities list. The PD-024 items (two-sided SAS, single-use QR, admin copy destroyed at close, re-pair to rotate keys) apply only as far as ADR-0004 keeps them.
+- PD-078 scope split (PO, D-31): AC1 (mode choice) is detailed in PD-082; the pairing screens are PD-084 (admin) and PD-085 (agent); AC9c (abandon event) moves to PD-092. PD-078 keeps the native keys and protocol (AC2–AC9b, AC10).
+- **PD-070, PD-071, PD-072, PD-073**: full stories now live in "Epic V0.4-A — Admin mode" below (D-31).
 - **PD-074** Exchange batch format + import validator (pure, CI-testable with fake keys). As an **admin**, I want a batch format that carries only pseudonymized data and that my device validates before writing anything, so that files passing through WhatsApp or email expose nobody and cannot corrupt the event. §6.3–6.4, §7 (Données minimales). Deps: PD-007, PD-019. Draft criteria:
   1. Given a batch, then its payload holds only: event id, issuer device code, sequence range, operation ids, HMAC references, birth year, ticket numbers, reason codes and business fields. No full or partial ID (suffix excluded until OQ-7), no name (excluded even if the event opted into public names, until OQ-17), no full date, no MRZ/OCR text, no image.
   2. Given a batch, then it is encrypted and authenticated end-to-end (to the admin public key per ADR-0004, D-16; was "AEAD with the event key") and signed by the issuer device key from PD-071. The header readable without the key reveals nothing beyond a format version and an opaque id.
@@ -543,9 +545,187 @@ Multi-device exchange is by encrypted file shared through any channel (D-5). Fil
   13. (L1) Given batch files, then ciphertext length is padded to size buckets.
 - **PD-075** Export via Android share sheet. As an **agent**, I want to send my new registrations to the admin device in one gesture through any app I have, so that duplicates across devices are caught without Internet in our app. `ACTION_SEND` through a `FileProvider` URI, no `INTERNET` permission. The file name is opaque (format prefix + random id, no event name, person data or date of birth). Exports cover everything since the last acknowledged sequence. The shared file is ciphertext only and is deleted per P-3 (OQ-18, pending owner): not on share return, but by a sweep at app start/resume, on the next export, after a 15-min TTL and at event close/purge. The admin device can export the consolidated HMAC reference index in the same format, so agents can detect duplicates registered on other devices. §6.3. Deps: PD-071, PD-074. Review additions: (L1) the share intent sets no `EXTRA_SUBJECT`/`EXTRA_TEXT` and uses a generic MIME type; the user guide documents that third-party apps may retain the file. (L5) The agent-side copy of the admin index holds only reference, ticket number and origin device. (P-3) File lives in `noBackupFilesDir/exports/<random>`, served by a non-exported `FileProvider` with a read-only grant; USB export uses `ACTION_CREATE_DOCUMENT`; QA test: export → force-stop → restart leaves no file after the sweep.
 - **PD-076** Import via "open with" and file picker. As an **admin**, I want to open a received batch from WhatsApp, email, USB or Bluetooth and see what was accepted or rejected, so that I can merge without a network. The content URI is read as a stream, with no copy to disk. Validation is PD-074. The result screen shows counts and reason codes only. The intent filter declares the batch MIME type, never `*/*` (review M5). §6.3–6.4. Deps: PD-074.
-- **PD-072** Merge and closure. A canonical ID maps to one participant (same HMAC reference). Conflicts, missing sequences and absent final batches are reported. The closure report and the supervisor-only closure exception have a logged reason. Gate: file-based exchange instead of the §6.7 isolated router: Android to Android via share sheet, replay by file, revoked device, two divergent records, absent agent, a duplicate registered on two devices at the same time, and a merge of 2,000 registrations from 10 devices [PILOT]. §6.4, §6.7. Deps: PD-076.
-- **PD-073** Draw from a locked snapshot whose hash is shown before the draw. `SecureRandom`, per-person cap, prize stock, result saved before display. Read-only Live showing the ticket number only by default, on the admin screen or by HDMI mirroring. Serving Live to a browser over LAN is part of PD-077. §6.5–6. (PD-017 security review) Live, public display and export show a relation wording only when the event has explicitly opted in (CLAUDE.md invariant: ticket number only by default). Even then, they use only the wording confirmed under PD-037 item 5; an unconfirmed relation or gender never reaches public output. Owner addition (D-24, ADR-0004 §9 item 4): optional paper closure record. AC: given event closure, then the admin can display a printable/copyable record holding only the snapshot hash and the winning ticket numbers (no name, ID, date or other private data), so the draw can be verified later even if the admin phone is lost (D-18). The PD-020 scanner on the record's text reports zero hits. Hand-over AC (D-28): given a winner at prize hand-over, the card rescan must first match the winning HMAC reference (P-2). The admin must then also confirm "Winner present and matches the card photo" (EN/UR) before the hand-over is recorded. A mismatch gives a reasoned refusal or a replacement under the existing cancellation rules, recorded as a reason code only. This is a manual human check; no image or biometric is processed or stored.
 - **PD-077** Continuous LAN sync (push on validation, resume from last ack, HMAC index rebroadcast) and LAN-served Live, on the same import path as PD-076. **Blocked by OQ-2.** §6.3, §6.6.
+
+## Epic V0.4-A — Admin mode (one app, two modes) (D-31)
+One APK, two modes per device: **admin** (creates the event, holds `E_adm`, authoritative for close, draw and hand-over) and **agent** (joins by pairing). Exchange is by encrypted file (D-5); LAN sync stays PD-077. Release slicing: see "Admin V1 slice" below. Design reference: the owner's approved Claude Design, admin screens 11 (create event) and 12 (pair device); design data only, wording EN/UR from it is a draft pending native-speaker review (PD-039).
+
+### PD-082 — First launch: "Create an event" or "Join an event"
+- As an **admin** or **agent**, I want a fresh install to ask whether this phone creates an event or joins one, so that one app serves both roles with no separate build.
+- Ref: PLAN §6.1, §6.2; D-16; ADR-0004 §2, §8. Status: **Ready**. Owner: rn-dev. Deps: PD-039. Feeds: PD-083, PD-085.
+- AC
+  1. Given a device with no active event, when the app starts, then it shows exactly two actions, "Create an event" and "Join an event" (EN/UR, Urdu RTL), and no path to the registration screens.
+  2. Given either choice, when the user goes Back or the app is killed before the event is created (PD-083 AC4) or pairing completes (PD-085 AC4), then the next launch shows the choice again and nothing was persisted: no mode, no event row, no Keystore alias. Test: kill at each step, then dump DB and Keystore aliases.
+  3. Given creation or pairing completes, then the device persists only: mode (`admin|agent`), event id, device code, the event rules (PD-083 AC1) and Keystore aliases. The PD-020 DB-dump check reports zero hits.
+  4. Given a device with an active event, then the UI offers no mode switch and no second "create/join". A new event needs the current one closed (PD-072) or abandoned (PD-092). Closed events stay listed read-only (PLAN §6.1 "historique conservé").
+  5. Given an agent device, then no create-event, close, draw or hand-over action exists (PD-078 AC1, PLAN §6.1 one authoritative device).
+
+### PD-083 — Admin: create event (rules, display opt-in, lost-phone acknowledgement)
+- As an **admin**, I want to create an event and its rules on one screen, so that every device applies the right age, cap and display rules from the first participant.
+- Ref: PLAN §6.1, §5.A.4, §1 (Affichage public), §5.B.1; D-18, D-28, D-29; ADR-0004 §9.1; design screen 11. Status: **Ready** for the form and rules; key creation is PD-078 AC2 (Draft until ADR-0004 is Accepted). Owner: rn-dev (screen, rules) / android-native-dev (keys via PD-078). Deps: PD-082, PD-061, PD-078 AC2, PD-018, PD-039, PD-070 AC2.
+- AC
+  1. Given the form, then it holds: event name (required, 1–60 chars), event date (required, default today, shown `DD/MM/YYYY` with LTR digits), minimum age (integer stepper, **default 18**, D-29), tickets per person (stepper, **default 1**, D-28), public screen shows ("Ticket number only" = default / "Ticket number + name" = opt-in), supervisor contact (optional, feeds PD-020 AC21 F-1d) and the supervisor PIN (PD-070 AC2). `referenceDateRule = event_day` and `leapDayRule = mar1` are set (D-6, proposed) but not shown.
+  1b. (D-36) Given the form, then there is **no** "Accept expired cards" control: an expired card is always refused, for every event. Design screen 11 drops that row.
+  2. Given "Ticket number + name", then a second confirmation (EN/UR) states what becomes public before the flag is stored. Given no explicit choice, then the stored value is ticket-only. Test: create with defaults, the admin draw result screen (PD-073 AC6) shows ticket numbers only.
+  3. (D-18) Given the form, then "Create event" stays disabled until the admin ticks "I understand" under the warning "If you lose this phone, this event's data cannot be recovered." (EN/UR). (ADR-0004 rev 2) The warning also says the phone must keep its screen lock, because removing it may make the event unreadable.
+  3b. (D-40) Given a phone below Android 11 or without a hardware-backed Keystore, then "Create an event" is refused with a reason (admin phones need Android 11+ and a hardware Keystore; the list is subject to OQ-12). No export, backup or second-admin option exists anywhere.
+  4. Given "Create event", then the event row, its rules and the PD-078 AC2 keys are created atomically: all or nothing. Given a PD-061 precondition fails (`E_DEVICE_NOT_SECURE`, `E_KEYSTORE_NOT_HARDWARE` without a logged exception), then nothing is persisted and the reason is shown with the fix (e.g. "Set a screen lock").
+  5. Given the first pairing or the first registration has happened, then the rules (minimum age, cap, display) are read-only (D-37). Changing a rule means a new event. Event name and supervisor contact stay editable.
+  6. Given the event name, then it never appears in logs, batch file names (PD-075) or the cleartext batch header (PD-074 AC8).
+  7. Given the created event, then the admin device is registered as device **A01**; agents get A02–A11 (PLAN §1, §6.1; D-32, D-37).
+
+### PD-070 — Local roles and PINs: admin, agent, supervisor
+- As a **supervisor**, I want destructive and exceptional actions to need my own PIN, so that one agent alone cannot delete data, reset safeguards or change a draw.
+- Ref: PLAN §6.1, §5.B.5; D-25, D-30. Status: **Ready** (OQ-32 closed by D-37). Owner: rn-dev (flows) / android-native-dev (Keystore-backed verifier). Deps: PD-063, PD-082, PD-083. **PD-008 field-distribution precondition.**
+- AC
+  1. Given the roles, then: **admin** = the admin device's operator (admin PIN); **agent** = whoever registers on a device, including the admin device as A01 (agent PIN, PD-063); **supervisor** = a PIN that gates the actions in AC4 on any device.
+  2. Given event creation (PD-083), then the supervisor PIN is set there (4–6 digits, PD-063 rules; admin and supervisor PINs also stay 4–6 digits, D-39, accepted residual risk) and must differ from the admin PIN. (D-37) Given an agent device right after pairing, then the supervisor types the supervisor PIN on it and the device stores a local Keystore-backed verifier. The PIN or its verifier never travels in a QR payload, batch, log or export.
+  2b. (D-37) Given "Pair a device" on the admin, then it needs the Android screen lock to be set and the admin PIN.
+  3. Given any PIN, then only a Keystore-backed verifier is stored, never the PIN. Wrong attempts lock with backoff; the counter is persisted and survives force-stop and restart (same test pattern as PD-038).
+  4. Given each supervisor action — abandon event (PD-092), reset the manual-lookup lock (PD-091), revoke a device (PD-071), closure exception (PD-072), cancel/replace a draw result (PD-073) — then the agent or admin PIN alone is refused. One test per action.
+  5. Given a correction, invalidation or exception, then a reason code from the closed list (PD-020 AC11) is logged with role and device code, never identity data.
+  6. Given an agent device, then close, draw and hand-over do not exist (PD-082 AC5).
+
+### PD-084 — Admin: pair an agent device (screen)
+- As an **admin**, I want to pair an agent phone in a few gestures with a code we both check, so that only phones I approve receive the event key.
+- Ref: PLAN §6.2; ADR-0004 §5, §8; PD-078 AC3–AC5 (SR-H1); design screen 12. Status: **Draft** (Ready when ADR-0004 is Accepted). Owner: rn-dev (state UI) / android-native-dev (native QR views, protocol). Deps: PD-078, PD-070, PD-025.
+- Design gap (for the owner/designer): screen 12 shows one admin QR. ADR-0004 + SR-H1 need three steps: the admin **scans the agent's join QR**, shows the pairing QR, then after both "codes match" taps shows the **third (W) QR**. Screen 12 must add the first and last step.
+- AC
+  1. Given "Pair a device" after admin PIN (PD-070), then the screen walks: scan join QR → show pairing QR → show the 6-digit code (LTR, grouped 3+3) with "Codes match — approve" and "Codes differ" → only after approval on **both** phones, show the W QR → "Paired as A0x". (ADR-0004 rev 2) The flow uses **4 QRs**: join, pairing, reveal, key. "Codes match" is enabled only 1.5 s after the code appears.
+  1b. (ADR-0004 rev 2) Given a paired device, then it is shown "Ready" (fully paired) only once its agent PIN and supervisor PIN are set (PD-085 AC4); before that it is "Unconfirmed" (see PD-071 AC4).
+  2. Given "Codes differ", Cancel, or the 120 s expiry, then the session aborts on the admin, W is never shown, no device code is consumed, and a new attempt restarts at the join QR (ADR-0004 §5.5).
+  3. Given the pairing screens, then the event name and the admin-key fingerprint are shown (PD-078 AC3a). QRs are native views; JS receives only `state`, `code`, `deviceCode`, `error` (ADR-0004 §8).
+  4. Given 10 active agent devices, then an 11th pairing is refused with a reason code (PLAN §6.2).
+  5. Given the persona walkthrough (PD-078 AC3b), then gesture count and time to pair are recorded in `docs/qa/` (no PLAN §1 target; the QR scan time on a low-end phone is checked per ADR-0004 §5 QR size note).
+
+### PD-085 — Agent: join an event (screen)
+- As an **agent**, I want to join the event by scanning the admin phone, so that I can register and detect duplicates offline with the admin's rules.
+- Ref: PLAN §6.2, §5.A.4; ADR-0004 §5; PD-078 AC3–AC4. Status: **Draft** (Ready when ADR-0004 is Accepted and lead-dev says how the rules reach the agent, see AC3). Owner: rn-dev / android-native-dev. Deps: PD-078, PD-082, PD-063, PD-070.
+- AC
+  1. Given "Join an event", then the agent shows its join QR, scans the pairing QR, shows event name, admin-key fingerprint and the 6-digit code, and waits for "Codes match" before scanning the W QR. (ADR-0004 rev 2) 4 QRs in all (join, pairing, reveal, key); "Codes match" is enabled only 1.5 s after the code appears.
+  1b. (D-40) Given Android 7–8, then joining is allowed but a "reduced protection" notice (EN/UR) is shown before pairing. Given the device has no secure lock screen, then it stops with `E_DEVICE_NOT_SECURE` and tells the user to set one.
+  2. Given a mismatch, expiry, a W QR from another session, or a QR in the wrong mode, then it shows the reason (`E_PAIR_*`) and imports nothing.
+  3. Given pairing completes, then the agent holds the event rules (minimum age, cap, display, event date; expired cards are always refused, D-36) **signed by the admin** (in the pairing QR or the first index batch; lead-dev decides in ADR-0004). Test: an event created with minimum age 21 makes the agent refuse a fictitious 20-year-old.
+  4. Given success, then the agent sets its agent PIN (PD-063) and the supervisor types the supervisor PIN on it (D-37), then reaches the Start screen showing the event name and its device code.
+
+### PD-071 — Paired devices: list and revoke
+- As an **admin**, I want to see every paired phone and revoke a lost one, so that a lost phone cannot add registrations after it was lost.
+- Ref: PLAN §6.2, §6.4; ADR-0004 §7; PD-074 AC10. Status: **Draft**. Owner: rn-dev / android-native-dev. Deps: PD-078, PD-084, PD-074.
+- AC
+  1. Given the list, then each device shows code, status (active/revoked), last accepted sequence and last import time. No identity data.
+  2. Given "Revoke", then it needs the supervisor PIN (PD-070) and a reason code, and records the device as revoked **at its last accepted sequence**. A later batch from that device is rejected as `revoked`; earlier operations stay (PD-074 AC10). The device is dropped from index recipients at once (ADR-0004 §6.2).
+  3. Given a revoked code, then it is never reassigned. Re-pairing the same phone gives a new code. Note (ADR-0004 rev 2): 10 revocations exhaust A02–A11; whether a bigger range is needed is decided later (OQ-38).
+  4. (ADR-0004 rev 2) Given an unconfirmed device (paired but not "Ready", PD-084 AC1b), then the admin can promote it, after comparing its fingerprint and entering the supervisor PIN, or discard it. A discarded code returns to the pool; a revoked code does not.
+
+### PD-086 — Admin dashboard
+- As an **admin**, I want one screen with counts per device and what to do next, so that I can run the event without guessing who is behind.
+- Ref: PLAN §6.1, §6.3–6.4; D-5. Status: **Draft**. Owner: rn-dev. Deps: PD-083, PD-076, PD-071.
+- AC
+  1. Given the dashboard, then it shows per device: registrations accepted, last import time, last sequence, status; and totals: participants, cross-device duplicates found at import, refusals by reason code. Counts and ticket numbers only.
+  2. Given a batch import (PD-076), then the counts update within 1 s of the result screen closing.
+  3. Given "sync state", then V1 shows "last import" per device (file-based, D-5). Live LAN status is PD-077.
+  4. Given the dashboard, then it offers: Pair device, Import batch, Send index to agents (PD-075), Register as A01 (opens the agent flow under the agent PIN, D-33), Close registration, Draw (enabled only after closure), Hand-over, Supervisor tools. No Live action in V1 (D-34).
+  6. (D-33) Given a draw is locked or in progress, or a hand-over is open, then "Register as A01" is disabled. Test: it is disabled from snapshot lock until the hand-over screen is left.
+  5. Given the app goes to background, then the dashboard is locked behind the admin PIN on return (PD-063 rules).
+
+### PD-091 — Supervisor tools (any device)
+- As a **supervisor**, I want to clear a locked manual lookup and unlock a locked agent PIN on the spot, so that a queue does not stop while staying protected against lookup abuse.
+- Ref: PLAN §5.B.5, §6.1; PD-038 (rate limit). Status: **Draft**. Owner: rn-dev. Deps: PD-070, PD-038. **Needed by the PD-008 preconditions** (the PD-038 lock needs a reset path).
+- AC
+  1. Given the manual-lookup lock (PD-038), then "Reset lookup lock" after the supervisor PIN resets the persisted counter. The audit stores time, device code and the count before reset, never a reference.
+  2. Given a locked agent PIN, then the supervisor PIN unlocks it and the agent sets a new PIN (D-30 order is kept: a crash still lands on the PIN lock).
+  3. Given the tools screen, then it also links to Abandon event (PD-092) and shows the supervisor contact (PD-083).
+
+### PD-092 — Abandon event (moved from PD-078 AC9c)
+- As a **supervisor**, I want to wipe an event from a phone when the admin phone is lost, so that keys and registrations do not linger on agent phones.
+- Ref: ADR-0004 §9.2; D-18, D-25. Status: **Draft**. Owner: rn-dev / android-native-dev. Deps: PD-070, PD-078.
+- AC
+  1. (= PD-078 AC9c) Given an agent device, then "Abandon event" needs the supervisor PIN (agent PIN refused) and an EN/UR warning that unsent registrations will be lost; it deletes that event's keys, DB rows and pending export files. Test: afterwards no key, row or file for the event remains, and the device can join a new event.
+  2. (D-37, **after Admin V1**) Given the admin device, then abandon needs the supervisor PIN plus typing the event name, and applies the same crypto-shredding as AC1. In Admin V1 the admin device has no abandon action.
+
+### PD-093 — Agent: "Finish event on this phone" (+ 7-day auto-erase)
+- As a **supervisor**, I want each agent phone to erase the event once its data is safely with the admin, or automatically a week after the event, so that keys and registrations never linger on agent phones.
+- Ref: PLAN §7 (Continuité, purge); ADR-0004 rev 2; D-38. Status: **Draft**. Owner: rn-dev / android-native-dev (key deletion). Deps: PD-075 (final batch), PD-076, PD-070, PD-092 (same crypto-shredding). In Admin V1.
+- AC
+  1. Given the agent has used "Send final batch" and the admin has confirmed receipt (mechanism per ADR-0004 rev 2), when "Finish event on this phone" is used with the supervisor PIN, then the event keys, DB rows and pending export files are deleted. Agent PIN alone is refused. Before the admin's confirmation, the action is unavailable.
+  2. (D-38) Given "Finish event" was not used, then 7 days after the event date the agent phone erases the event keys and DB automatically, at the next app start or resume after that point. Test: with the clock moved past event date + 7 days, the next start leaves no key, row or file for the event.
+  3. Given either path, then afterwards the device can join a new event, and the log holds a reason code only (PD-020 gate zero hits).
+
+### PD-094 — Supply chain: dependency locking and verification (M10)
+- As a **participant**, I want every native library in the field build pinned and verified, so that a swapped or added dependency cannot ship unnoticed.
+- Ref: PLAN §7 (audit des dépendances natives); security review M10. Status: **Draft**. Owner: lead-dev (review: security-reviewer). Deps: PD-022. **Must be Done before any new native dependency ships** (ML Kit, OpenCV, Tesseract, QR).
+- AC
+  1. Given the Gradle build, then dependency locking is on for the field configurations, and a changed resolution fails the build.
+  2. Given `gradle/verification-metadata.xml`, then every field artifact has a checksum (and signature where published); a mismatch fails the build.
+  3. Given the field graph, then the PD-022 exact allowlist applies; a seeded unknown artifact fails (self-test).
+
+### PD-072 — Merge and closure
+- As an **admin**, I want to close registration only when every device's final batch is in, so that the draw runs on the full, deduplicated list.
+- Ref: PLAN §6.4, §6.7. Status: **Draft**. Owner: rn-dev (domain + screens). Deps: PD-074, PD-075, PD-076, PD-070. Cross-device rule: D-37. Transfer path before LAN: D-35 (encrypted batch files, handed over offline, "Send final batch" per agent).
+- AC
+  1. Given imports, then one canonical ID maps to one participant (same HMAC reference). (D-37) Given a cross-device duplicate, then the ticket already in the admin's merged set stays, the later one is voided, the supervisor may swap them with a reason code, and both ticket numbers appear in the closure report with reason `duplicate_cross_device`.
+  2. Given "Close registration", then the closure report lists, per device, last accepted sequence, missing sequences and whether a final batch was received (agent action "Finish and send final batch", PD-075). Missing items block closure unless a supervisor exception with a reason code is recorded (PD-070).
+  3. Given closure, then late batches are rejected (PD-074 AC3), the next admin index carries `closed = true`, and an agent importing it stops registering.
+  4. Given the closure report, then it holds counts, device codes, ticket numbers and reason codes only; the PD-020 scanner reports zero hits.
+  5. [PILOT] Gate (file-based, replaces the §6.7 router): Android to Android via share sheet, replay by file, revoked device, two divergent records, absent agent, a duplicate registered on two devices at the same time, and a merge of 2,000 registrations from 10 devices.
+
+### PD-073 — Draw from a locked snapshot
+- As a **participant**, I want the draw to be provably fixed before it starts and random, so that I can trust the result.
+- Ref: PLAN §6.5, §7 (Tirage vérifiable). Status: **Draft**. Owner: rn-dev (domain) / android-native-dev (`SecureRandom`). Deps: PD-072, PD-070.
+- AC
+  1. Given the admin enters prizes (label, quantity, order) after closure, then "Lock" builds a snapshot of eligible tickets, rules and prizes, and shows its SHA-256 hash (format in an ADR) on the admin screen **before** the first draw (Live is not in V1, D-34).
+  2. Given a draw, then the source is `SecureRandom`, the per-person cap and each prize's stock are respected, and the result is persisted before it is displayed. Test: a kill between persist and display shows the same result after restart; a kill before persist re-draws nothing twice.
+  3. Given "Cancel/replace a result", then it needs the supervisor PIN and a reason code; the cancelled ticket and reason stay in the log.
+  4. Given the snapshot, then it holds no ID, name or full date; references stay internal and are never shown.
+  5. CI: with a seeded RNG (test only), the draw honours cap and stock over 10,000 runs. The independent witness recomputing the hash is PD-080.
+  6. (D-34) Given a draw result in V1, then it is shown on the admin phone itself: prize and winning ticket number, ticket numbers only, even when the event opted into names. `FLAG_SECURE` stays set. The public trace is the paper closure record (PD-089).
+
+### PD-087 — Live screen (public display)
+- As a **participant** in the crowd, I want to see the hash and the winning ticket numbers on a big screen, so that I know whether I won without anyone's data being shown.
+- Ref: PLAN §6.6, §1 (Affichage public); PD-025 AC3; PD-017 security review. Status: **Draft, Later (out of Admin V1, D-34)**. Live runs on a **separate device**, so it waits for PD-077 (LAN sync, blocked by OQ-2) or another data path that a separate device can use; that path needs its own decision. Owner: rn-dev / android-native-dev (FLAG_SECURE toggle). Deps: PD-073, PD-025, PD-077. AC3–AC4 below were written for the admin phone; they are re-checked against the separate device when this story is refined.
+- AC
+  1. Given Live, then it shows the event name, the snapshot hash (before the first draw), the current prize and the winning ticket numbers, large, LTR digits, EN/UR labels.
+  2. Given the event default, then only ticket numbers appear. Names (or relation wording) appear only if the event opted in (PD-083 AC2) and only values confirmed under PD-037 item 5 or captured at hand-over (P-2). Never an internal id, reference, suffix, birth year or date.
+  3. Given Live, then it is the only screen that clears `FLAG_SECURE`, and the flag is restored on leave. Test: leaving Live restores the flag on the next screen.
+  4. Given Live is mirrored, then leaving it needs the admin PIN, so the public never sees another screen.
+
+### PD-088 — Prize hand-over (rescan + photo check)
+- As an **admin**, I want to hand a prize only to the person whose card matches the winning ticket, so that a ticket stub alone cannot claim a prize.
+- Ref: PLAN §6.5, §7; D-28; P-2 (awaiting owner). Status: **Draft**. Owner: rn-dev / android-native-dev (scanner on the admin device). Deps: PD-073, PD-019, PD-033/PD-034 (or PD-038 manual entry).
+- AC
+  1. Given a winning ticket, when the admin rescans the winner's card (or uses manual entry, counted in the PD-038 rate limit), then the app answers only "matches this ticket" or "does not match this ticket". It never reveals whether the card is registered under another ticket.
+  2. Given a match, then the admin must tick "Winner present and matches the card photo" (EN/UR, D-28) before the hand-over is recorded (ticket, prize, time). Wording never says the card is authenticated.
+  3. Given a reference or photo mismatch, then a refusal with a reason code is recorded; a replacement draw follows PD-073 AC3.
+  4. Given the event opted into names and P-2 is confirmed, then the public name is entered here, after the match. In V1 it reaches no public output (D-34); it becomes eligible for Live once PD-087 exists.
+  6. (D-34) Given V1, then hand-over runs on the admin phone with no Live dependency.
+  5. Claim deadline: not implemented until OQ-3 (délai de réclamation) is answered.
+
+### PD-089 — Paper closure record (D-24, moved out of PD-073)
+- As a **supervisor**, I want the hash and winning ticket numbers on paper, so that the draw can still be checked if the admin phone is lost.
+- Ref: ADR-0004 §9.4; D-18, D-24. Status: **Draft**. Owner: rn-dev. Deps: PD-073.
+- AC
+  1. Given a completed draw, then a record screen shows event name, date, snapshot hash, the winning ticket number per prize and cancellations (ticket + reason code), with "Copy" as plain text.
+  2. Given the record, then it holds no name, ID, reference or birth date; the PD-020 scanner on its text reports zero hits.
+
+### PD-090 — Admin exports (results and closure report)
+- As an **admin**, I want to share the results and the closure report as files, so that the organizer keeps a record without any identity data.
+- Ref: PLAN §1 (Affichage public: même règle pour l'export), §6.4, §7. Status: **Draft** (Later, after Admin V1). Owner: rn-dev. Deps: PD-072, PD-073, PD-075 (share path).
+- AC
+  1. Given the public results export, then it applies the Live rules (PD-087 AC2). Given the closure report export, then it holds counts, device codes, ticket numbers and reason codes only.
+  2. Given any admin export other than the agent index (PD-075), then it holds no HMAC reference (membership oracle, ADR-0001 A2).
+  3. Given each export, then the PD-020 scanner reports zero hits and the file name holds no event name, person data or date.
+
+### Admin V1 slice (PO proposal, awaiting owner)
+Smallest end-to-end event: create → pair → register → export/import → close → draw → hand over. Order:
+1. Preconditions already listed under PD-008 (PD-025, PD-063, PD-019 persisted, PD-038, PD-020 AC23–24) plus PD-061 and **ADR-0004 Accepted** (SR-H1).
+2. PD-082 mode choice → PD-083 create event (+ PD-078 AC2 keys) → PD-070 roles/PINs → PD-091 supervisor tools.
+3. PD-078 protocol → PD-084 admin pair → PD-085 agent join → PD-071 list/revoke.
+4. PD-074 format → PD-075 agent export (incl. final batch) → PD-076 admin import → PD-086 dashboard.
+5. PD-072 closure → PD-073 draw (result on the admin phone, D-34) → PD-088 hand-over → PD-089 paper record (the public trace in V1) → PD-093 finish event / 7-day erase → PD-092 abandon (agent side).
+- Cross-cutting before any new native dependency ships: PD-094 (M10), and PD-022 AC6 (real ML Kit graph, D-41).
+- After Admin V1: admin → agent index rebroadcast (PD-075 second half; until then cross-device duplicates are caught at import and closure, D-5), PD-090 exports, admin-side abandon (PD-092 AC2, D-37), PD-077 LAN sync, then PD-087 Live on a separate device (D-34), PD-080/PD-081.
+- Status: **accepted by the owner** (D-32…D-37, 2026-12-08), with Live removed from V1.
+- PD-008 dependency: its listed preconditions pull in **PD-070**, **PD-091** (reset path for the PD-038 lock) and, for a persisted registry with a real `K_ref`, **PD-082 + PD-083 + PD-061** (admin) or **PD-085** (agent). Any APK that contains pairing also needs **ADR-0004 Accepted** and PD-078 AC3–AC5 Done.
 
 ## Epic V1 — Field validation (Later, Draft)
 - **PD-080** Data minimization audit, an independent witness recomputing the draw hash, encrypted backup restore (agent devices only, and only while the admin phone still exists, D-18), device loss (losing the admin phone = event data loss: the test asserts that no restore path exists, D-18; PO note against PLAN §7 "Continuité", which asks for backup restore and device loss without this limit), purge at end of retention, R8/signature check/root warning, native dependency audit. §7. Needs OQ-5. Review additions: (H1) the signature check pins the SHA-256 of the field certificate (owner-held key, D-12/PD-008); (L4) R8 enabled on the field build with keep rules verified by the full test suite; (L1) purge is crypto-shredding: deleting all event keys (P-1) makes every DB row and every batch copy left in third-party apps unreadable.
@@ -590,9 +770,21 @@ Multi-device exchange is by encrypted file shared through any channel (D-5). Fil
   - PD-037 item 6 adds a required presence/photo tick and a refusal with a reason code only.
   - PD-073 adds the same check at prize hand-over, after the P-2 rescan.
   - PD-060 sets the per-person cap default to 1.
-  - OQ-4 is partly resolved; the expired-card rule stays open.
+  - OQ-4 is partly resolved; the expired-card rule stays open (closed later by D-36).
 - **D-29 (2026-12-08, owner)** The default age of majority is **18**. This supersedes D-6's provisional 16. It stays a per-event setting (admin "Minimum age"). PD-018 AC3 is updated and OQ-3 is partly answered. Legal confirmation and the reference-date and leap-day defaults stay open.
 - **D-30 (2026-12-08, owner)** After a fatal reset, the app returns to the PIN lock first; after unlock, the Start screen shows the reset banner. A crash never bypasses the lock. The banner text is the approved design's, "Something went wrong. The current registration was not saved. Please scan again." (EN/UR, Urdu draft), shown in the active language only. It replaces the persona-reviewed "The app restarted…" banner text. Amends PD-020 AC19–AC20.
+
+- **D-31 (2026-12-08, PO)** Admin mode planned as Epic V0.4-A. New stories PD-082 (mode choice), PD-083 (create event), PD-084 (admin pair screen), PD-085 (agent join), PD-086 (dashboard), PD-087 (Live), PD-088 (hand-over), PD-089 (paper record), PD-090 (exports), PD-091 (supervisor tools), PD-092 (abandon). PD-070/071/072/073 rewritten as full stories; PD-073 split into PD-073 (draw), PD-087, PD-088, PD-089. PD-078 keeps keys and protocol; its AC1 detail goes to PD-082, its UI to PD-084/085, AC9c to PD-092. Admin V1 slice proposed, awaiting owner. Design gap filed on PD-084 (screen 12 lacks the join-QR scan and the W QR steps). New questions OQ-30…OQ-37; OQ-4 gets a PO recommendation.
+- **D-32 (2026-12-08, owner)** One app, two modes: the **first device, the one that creates the event, is the admin** (device A01); every other device joins by pairing as an agent (PD-082, PD-083, ADR-0004). This was mislabelled "OQ-20" in conversation; OQ-20 is the signing-key question closed by D-12.
+- **D-33 (2026-12-08, owner, closes OQ-36)** The admin phone registers participants as A01, switching to the agent flow under the agent PIN, never during the draw or hand-over. PD-086 AC4, AC6.
+- **D-34 (2026-12-08, owner, closes OQ-30)** Live runs on a **separate device, later**, not on the admin phone through HDMI. PD-087 leaves Admin V1 and waits for PD-077 (or another data path the separate device can use). In V1 the draw result is shown on the admin phone itself, ticket numbers only (PD-073 AC6), and the paper closure record (PD-089) is the public trace. No `FLAG_SECURE` exception in V1 (PD-025 AC3 applies only once PD-087 exists). PD-073 AC1, PD-086 AC4, PD-088 AC4/AC6 updated.
+- **D-35 (2026-12-08, owner, closes OQ-37)** Before LAN sync, registrations reach the admin as encrypted batch files (D-5), handed over offline (Quick Share, Bluetooth or USB), with a "Send final batch" per agent before closure (PD-072, PD-075, PD-076). The draw does not wait for PD-077.
+- **D-36 (2026-12-08, owner, closes OQ-4)** **Expired cards are always refused**, with no per-event setting. The "Accept expired cards" control is removed from PD-083 and from design screen 11. Interim rule kept: an uncertain or missing expiry goes to the agent to check, never an automatic refusal on an OCR guess and never a silent pass (PD-037 follow-up, PD-060). OQ-4 is fully closed: cap 1 (D-28), expired always refused.
+- **D-37 (2026-12-08, owner, accepts PO defaults)** OQ-31: admin A01, agents A02–A11 (fix design screen 12 text). OQ-32: the supervisor types the supervisor PIN on each agent after pairing, never in a QR (PD-070 AC2, PD-085 AC4). OQ-33: rules are locked after the first pairing or registration (PD-083 AC5). OQ-35: the ticket already in the admin's merged set wins (PD-072 AC1). OQ-34: admin-side abandon after V1, with the supervisor PIN plus typing the event name (PD-092 AC2). Pairing authorization: the Android screen lock plus the admin PIN (PD-070 AC2b).
+- **D-38 (2026-12-08, owner, after the admin-mode ADR security review)** Agent phones erase the event keys (and DB) **automatically 7 days after the event date** if "Finish event" was not used. New story PD-093 ("Finish event on this phone", supervisor PIN, after the final batch and the admin's confirmation; plus the 7-day sweep).
+- **D-39 (2026-12-08, owner)** Admin and supervisor PINs stay **4–6 digits**, like agent PINs. Security recommended 6 digits; the owner declined. **Accepted residual risk:** shorter PINs are easier to guess on a stolen unlocked phone; mitigated by persisted lockout with backoff (PD-070 AC3) and the mandatory screen lock.
+- **D-40 (2026-12-08, owner)** The **admin phone requires Android 11+ with a hardware-backed Keystore**, subject to the pilot phone list (OQ-12). Agent phones keep Android 7+, with a "reduced protection" notice on Android 7–8. PD-083 AC3b, PD-085 AC1b.
+- **D-41 (2026-12-08, owner)** ML Kit's usage-reporting component (datatransport) is **kept and allow-listed**, not stripped. It stores local usage counts only, never identity data. PD-022 AC2 amended. android-native-dev produces the real ML Kit graph early (PD-022 AC6); ML Kit text recognition cannot ship until the exclude or waiver is reviewed. Also filed from ADR-0004 rev 2 (Proposed, security-reviewed): 4-QR pairing with a 1.5 s "Codes match" delay and "Ready" only after both PINs are set (PD-084 AC1/AC1b, PD-085 AC1); unconfirmed-device promote/discard and code exhaustion (PD-071 AC3–AC4, OQ-38); screen-lock warning (PD-083 AC3); M10 supply chain → PD-094.
 
 ## Proposed decisions (security review) — awaiting owner confirmation
 Not final. Stories that depend on them may be refined against them but cannot be marked Ready on that basis until the owner confirms.
@@ -612,7 +804,7 @@ Not final. Stories that depend on them may be refined against them but cannot be
 | OQ-1 | ~~Do the legacy PWA/pilot/spec docs exist elsewhere?~~ **Resolved by D-4**: not viable, fresh build. | — | — |
 | OQ-2 | *Narrowed by D-5 (file exchange needs no INTERNET).* Still open for later: Android needs the `INTERNET` permission for any socket, including isolated-LAN sync (§6.3) and serving Live to a browser (§6.6). How do we reconcile this with "no INTERNET in field build"? Options include a separate admin/sync variant, or the permission plus a provable no-route policy. | Lead-dev + security-reviewer, owner decides | PD-077 only |
 | OQ-3 | *Default answered by D-29: 18, configurable per event (supersedes D-6's provisional 16).* Still open: legal confirmation of the majority age; confirm or change the proposed defaults (reference date = event day, `leapDayRule = mar1`); participant information. | Owner / legal | PD-081 (PD-018 not blocked: it uses the defaults) |
-| OQ-4 | Expired-card rule (refuse / warn / grace period), including what happens when the expiry is uncertain or missing on the scan (agent-UI security review, PD-037 follow-up). ~~Default per-person cap~~ **partly resolved by D-28: the cap defaults to 1 (one participation per ID).** The expired-card rule stays open. | Owner | PD-060 |
+| OQ-4 | **Closed by D-28 (cap 1) and D-36 (expired cards always refused, no per-event setting).** Former text: Expired-card rule (refuse / warn / grace period), including what happens when the expiry is uncertain or missing on the scan (agent-UI security review, PD-037 follow-up). ~~Default per-person cap~~ **partly resolved by D-28: the cap defaults to 1 (one participation per ID).** The expired-card rule stays open. **PO recommendation (D-31):** the approved design's per-event "Accept expired cards: Yes/No", default **No** (refuse with a reason code); an uncertain or missing expiry always goes to agent review, never an automatic refusal or pass; no grace period in V1. | Owner | PD-060, PD-083 AC1 |
 | OQ-5 | Retention period and purge procedure for references, birth years and business fields. | Owner / legal | PD-080 |
 | OQ-6 | POC identifier structure and dedup rules versus CNIC/NICOP. | Owner (NADRA source) | PD-052 |
 | OQ-7 | What exactly is the "suffixe" stored per PLAN §7 (which digits, how many, what for)? | Owner | DATA_MODEL, PD-061 |
@@ -638,3 +830,12 @@ Not final. Stories that depend on them may be refined against them but cannot be
 | OQ-27 | The amended `CLAUDE.md` invariant (D-20) dropped "non-exportable after import" and "never in JS" for the HMAC key. Should those words be restored? (Security review recommends it; PD-078 AC4/AC5 already require both.) PO does not edit `CLAUDE.md`. | Owner | Invariant wording only |
 | OQ-28 | Are plural and possessive forms ("Fathers Name", "Father's Name", "Husbands Name") accepted as the same relation label? The current implementation accepts them. | Owner | PD-017 AC1 |
 | OQ-29 | Is ≤ 1 character edit allowed on "Name" in addition to ≤ 1 edit on the keyword (Father/Husband)? The current implementation allows it. | Owner | PD-017 AC1 |
+| OQ-30 | **Closed by D-34: separate device, later.** Where does Live run? Options: (a) admin phone mirrored by a wired USB-C→HDMI adapter; (b) system screen cast (Miracast/Chromecast, needs the phone's Wi-Fi radio); (c) a separate Live device. **PO recommends (a)** for V1: no network, no `INTERNET`, and only Live clears `FLAG_SECURE`. (c) needs a channel to receive results, so it waits for PD-077. Consequence: the admin phone cannot run Live and hand-over at the same time, so hand-over follows each draw round. | Owner | PD-087 |
+| OQ-31 | **Closed by D-37: A01 admin, A02–A11 agents.** Device numbering: ADR-0004 gives the admin A01 and agents A02–A11 (PLAN §1/§6.2: admin registers as A01, up to 10 agent devices), but design screen 12 says "A01–A10". **PO recommends** the ADR numbering and a design text fix. Ticket format stays OQ-13. | Owner (+ designer) | PD-083 AC7, PD-084 |
+| OQ-32 | **Closed by D-37: option (a).** How does the supervisor PIN reach agent devices? Options: (a) the supervisor types it on each agent right after pairing (local Keystore-backed verifier); (b) a verifier inside the pairing QR. **PO recommends (a)**: a 4–6 digit PIN verifier in a QR is brute-forceable offline, and the supervisor is present at pairing anyway. | Owner + lead-dev | PD-070, PD-085 |
+| OQ-33 | **Closed by D-37: yes.** Lock the event rules (minimum age, cap, expired-card rule, display) after the first pairing or registration? **PO recommends yes**: devices that hold different rules would register under different eligibility. Changing a rule means a new event. | Owner | PD-083 AC5 |
+| OQ-34 | **Closed by D-37: yes, after V1.** May the admin device abandon its own event (wipe all event data)? **PO recommends yes, after Admin V1**, with the supervisor PIN plus typing the event name, same crypto-shredding as PD-092. | Owner | PD-092 AC2 |
+| OQ-35 | **Closed by D-37: the admin's existing ticket wins.** Cross-device duplicate found at import (same reference, two tickets): which ticket stays? **PO recommends**: the ticket already in the admin's merged set (earlier import) stays; the later one is voided with `duplicate_cross_device`; the supervisor may swap them with a reason code. | Owner | PD-072 AC1 |
+| OQ-36 | **Closed by D-33: yes, as A01.** Can the admin phone also register participants? PLAN §1 and §6.1 already say yes (as A01). **PO recommends confirming yes for V1**, through "Register as A01", which switches to the agent flow under the agent PIN, and not during draw or hand-over. | Owner | PD-086 AC4 |
+| OQ-38 | Revoked device codes are never reused, so 10 revocations exhaust A02–A11. Is a bigger code range needed? Decide after the pilot. | Owner + lead-dev | PD-071 AC3 |
+| OQ-37 | **Closed by D-35: option (a).** How does data reach the admin for the draw before LAN sync? Options: (a) D-5 encrypted batch files handed over offline at the admin table (share sheet via Quick Share/Bluetooth, or USB), each agent sending a final batch before closure; (b) agent → admin QR sequence; (c) wait for PD-077 LAN. **PO recommends (a)**: already decided by D-5, needs no `INTERNET`, and does not wait for OQ-2. (b) means dozens of dense QRs for 2,000 registrations. A single-device event (admin only, as A01) needs no transfer at all. | Owner | PD-072, PD-075, PD-076 |

@@ -116,3 +116,48 @@ test('the field overlay source removes INTERNET with tools:node="remove"', () =>
     /<uses-permission\s+android:name="android\.permission\.INTERNET"\s+tools:node="remove"\s*\/>/,
   );
 });
+
+const withComponents = inner =>
+  GOOD.replace('  </application>', `${inner}\n  </application>`);
+
+test('FIELD-COMPONENTS: allowlisted components pass', () => {
+  const ok = withComponents(`
+    <activity android:name="pk.pakdraw.app.MainActivity" android:exported="true" />
+    <provider android:name="androidx.startup.InitializationProvider" android:exported="false" />
+    <receiver android:name="androidx.profileinstaller.ProfileInstallReceiver" android:exported="true" />`);
+  assert.deepEqual(checkFieldManifest(ok, { resDirs: [REAL_RES] }), []);
+});
+
+test('FIELD-COMPONENTS: the owner-kept ML Kit components pass', () => {
+  const ok = withComponents(`
+    <service android:name="com.google.mlkit.common.internal.MlKitComponentDiscoveryService" android:exported="false" />
+    <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" android:exported="false" />
+    <service android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService" android:exported="false" />
+    <receiver android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver" android:exported="false" />`);
+  assert.deepEqual(checkFieldManifest(ok, { resDirs: [REAL_RES] }), []);
+});
+
+test('FIELD-COMPONENTS: any other component fails', () => {
+  const bad = withComponents(`
+    <service android:name="com.google.android.gms.measurement.AppMeasurementService" android:exported="false" />
+    <provider android:name="com.google.firebase.provider.FirebaseInitProvider" android:exported="false" />
+    <activity-alias android:name="pk.pakdraw.app.Alias" android:targetActivity="pk.pakdraw.app.MainActivity" />`);
+  const v = checkFieldManifest(bad, { resDirs: [REAL_RES] });
+  assert.equal(v.length, 3);
+  assert.ok(v.every(x => x.rule === 'FIELD-COMPONENTS'));
+  assert.ok(v.some(x => x.detail.startsWith('<activity-alias>')));
+});
+
+test('FIELD-COMPONENTS: a commented-out component is ignored', () => {
+  const ok = withComponents('<!-- <service android:name="evil.Service" /> -->');
+  assert.deepEqual(checkFieldManifest(ok, { resDirs: [REAL_RES] }), []);
+});
+
+test('FIELD-NO-MLKIT-DOWNLOAD: vision DEPENDENCIES meta-data fails', () => {
+  const bad = withComponents(
+    '<meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="ocr,barcode" />',
+  );
+  assert.deepEqual(rules(checkFieldManifest(bad, { resDirs: [REAL_RES] })), [
+    'FIELD-NO-MLKIT-DOWNLOAD',
+  ]);
+});

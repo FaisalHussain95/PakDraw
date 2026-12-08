@@ -18,6 +18,13 @@
  *                         referenced XML files exclude every domain
  *   FIELD-NO-CLEARTEXT    usesCleartextTraffic is not "true"
  *   FIELD-NOT-DEBUGGABLE  android:debuggable is not "true"
+ *   FIELD-COMPONENTS      every <activity>, <activity-alias>, <service>,
+ *                         <receiver> and <provider> is in FIELD_COMPONENTS
+ *                         below (allowlist, review M9). A new library
+ *                         component fails until a reviewed change adds it.
+ *   FIELD-NO-MLKIT-DOWNLOAD no <meta-data com.google.mlkit.vision.DEPENDENCIES>
+ *                         (asks Play Services to download ML Kit models at
+ *                         install; review H2, ADR-0006 §5)
  */
 'use strict';
 
@@ -37,6 +44,60 @@ const NETWORK_PERMISSIONS = [
   'android.permission.CHANGE_NETWORK_STATE',
   'android.permission.CHANGE_WIFI_STATE',
 ];
+
+/**
+ * Components allowed in the merged field manifest, each with its reason.
+ * Seeded from the real merged field manifest (2026-12-08). Adding an entry
+ * needs lead-dev review (ADR-0006 §5 for ML Kit entries).
+ */
+const FIELD_COMPONENTS = new Map([
+  ['pk.pakdraw.app.MainActivity', 'our single activity'],
+  [
+    'androidx.startup.InitializationProvider',
+    'androidx.startup (lifecycle, emoji2, profileinstaller initializers)',
+  ],
+  [
+    'androidx.profileinstaller.ProfileInstallReceiver',
+    'ART baseline profile install, no network',
+  ],
+  // Bundled ML Kit (ADR-0006 §5). Telemetry components kept by owner decision
+  // D-41 (ML Kit terms); inert without INTERNET.
+  [
+    'com.google.mlkit.common.internal.MlKitComponentDiscoveryService',
+    'ML Kit component registry (bundled ML Kit)',
+  ],
+  [
+    'com.google.android.datatransport.runtime.backends.TransportBackendDiscovery',
+    'ML Kit telemetry, kept by owner decision D-41',
+  ],
+  [
+    'com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService',
+    'ML Kit telemetry, kept by owner decision D-41',
+  ],
+  [
+    'com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver',
+    'ML Kit telemetry, kept by owner decision D-41',
+  ],
+]);
+
+// activity-alias before activity: the regex alternation takes the first match.
+const COMPONENT_TAGS = [
+  'activity-alias',
+  'activity',
+  'service',
+  'receiver',
+  'provider',
+];
+
+function declaredComponents(xml) {
+  const out = [];
+  const re = new RegExp(`<(${COMPONENT_TAGS.join('|')})\\b[^>]*>`, 'g');
+  let m;
+  while ((m = re.exec(xml)) !== null) {
+    out.push({ tag: m[1], name: attr(m[0], 'name') || '(unnamed)' });
+  }
+  return out;
+}
 
 const CLOUD_DOMAINS = ['root', 'file', 'database', 'sharedpref', 'external'];
 
@@ -140,6 +201,25 @@ function checkFieldManifest(manifestXml, options = {}) {
       violations.push({
         rule: 'FIELD-NO-NETWORK-PERM',
         detail: `${p} is declared`,
+      });
+    }
+  }
+
+  for (const { tag, name } of declaredComponents(xml)) {
+    if (!FIELD_COMPONENTS.has(name)) {
+      violations.push({
+        rule: 'FIELD-COMPONENTS',
+        detail: `<${tag}> ${name} is not in the field allowlist`,
+      });
+    }
+  }
+  const metaRe = /<meta-data\b[^>]*>/g;
+  let meta;
+  while ((meta = metaRe.exec(xml)) !== null) {
+    if (attr(meta[0], 'name') === 'com.google.mlkit.vision.DEPENDENCIES') {
+      violations.push({
+        rule: 'FIELD-NO-MLKIT-DOWNLOAD',
+        detail: 'meta-data com.google.mlkit.vision.DEPENDENCIES is declared',
       });
     }
   }
@@ -268,7 +348,11 @@ function main(argv) {
   return failed ? 1 : 0;
 }
 
-module.exports = { checkFieldManifest, findMergedFieldManifests };
+module.exports = {
+  checkFieldManifest,
+  findMergedFieldManifests,
+  FIELD_COMPONENTS,
+};
 
 if (require.main === module) {
   process.exitCode = main(process.argv);

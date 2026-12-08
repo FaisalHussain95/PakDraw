@@ -5,6 +5,7 @@
 - Amended: 2026-12-07, Amendment A1 (§8, owner decision A: ID and card-date normalization are Kotlin-only). Rows and sections touched by A1 are marked *(A1)*.
 - Amended: 2026-12-08, Amendment A2 (§9: pairing superseded by ADR-0004, no key material on the bridge, D-20 key wording, `promise.reject` rule, `hmacReference` membership oracle, `proposed` fields and `relationType`). Rows and sections touched by A2 are marked *(A2)*.
 - Amended: 2026-12-08, Amendment A3 (§10: `IdConsensus` caller contract; scanner file access and the open Tesseract datapath decision). Security review passed with follow-ups (applied).
+- Amended: 2026-12-08, Amendment A4 (§11: `PakEvent`, `PakStore`, `PakAuth` modules, `onPairing`, `PakQrView` and `PakCameraView` props, new closed-list codes, final-batch receipt). **Accepted** (2026-12-08, security-reviewed), together with ADR-0004 rev 2, ADR-0005 and ADR-0006. It replaces the §9.1 rule that native exposes no pairing methods or codes.
 - Story: PD-007. Affects PD-003, PD-011…PD-020, PD-033…PD-038, PD-061, PD-071…PD-076.
 - Review: security-reviewer (required: identity data, crypto, bridge).
 
@@ -285,3 +286,145 @@ Security asked for this because frame keys and source labels are **caller-contro
 - **qa-engineer**: caller tests showing that re-delivering a frame does not add reads, that MRZ through `onRead` throws, and that a repaired MRZ alone stays pending. Keep the `check-scanner-file-io` self-tests in `npm test`.
 - **security-reviewer**: A3 passed with follow-ups (applied). The PD-050 option comes back for review.
 - *(security review of A3)* **android-native-dev**: pass the CameraX frame sequence on every production `onRead`/`feed`/`onMrz` call; feed `IdCandidateFinder` per `Text.Line`; drop `BACK` candidates that overlap the MRZ area. **qa-engineer**: tests that a `TextBlock`-shaped input or a split MRZ line next to the MRZ area never yields a `BACK` read, and a check that app-module calls always pass a frame.
+
+## 11. Amendment A4 (2026-12-08): admin-mode modules (PakEvent, PakStore, PakAuth)
+
+- Stories: PD-078, PD-061, PD-070, PD-019, PD-038, PD-082…PD-085, PD-092. Recorded by: lead-dev.
+- Status: **Accepted** (2026-12-08, security-reviewed). The review's changes are folded in (H1, M1, M3, M6, M11, L6, L7, L12, L13). It is in force together with [ADR-0004](0004-event-keys-and-device-pairing.md) rev 2, [ADR-0005](0005-encrypted-storage-pakstore.md) and [ADR-0006](0006-qr-and-camera-views.md), all Accepted the same day. §9.1's "no pairing methods or codes" rule is replaced by this section.
+- §4 to §4.3 and §8.4 stay in force for `PakScanner`. This section adds three TurboModules, two Fabric views and their codes. Specs: `mobile/src/native/NativePakEvent.js`, `NativePakStore.js`, `NativePakAuth.js`, `PakQrViewNativeComponent.js`, `PakCameraViewNativeComponent.js` (Flow, codegen).
+
+### 11.1 Common rules
+- All rules of §8.3 (conditions), §8.4 (closed codes) and §9.3 (no `Throwable`, every method body catches everything) apply to the three modules.
+- Every method runs off the JS thread: on the `PakStore` executor (ADR-0005 §4) or the pairing executor. None is synchronous, except `PakEvent.checkDevice`.
+- `eventId` is the 22-char base64url id. Each method checks it against the device index and rejects others with `E_INVALID_ARGUMENT`. JS never chooses a file, alias or table.
+- **Screen-lock guard (H1)**: every method of the three modules, and every key-using `PakScanner` method, rejects with `E_DEVICE_NOT_SECURE` while `isDeviceSecure()` is false (checked on resume and before every DB open, ADR-0004 §4.1).
+- **Pins pending (M3)**: on an agent in `pins_pending`, every `PakStore` write, export and privileged call rejects with `E_PINS_PENDING`. Only `PakAuth.setPin` for the agent and supervisor roles works.
+- **Privileged calls** need a native authorization window opened by `PakAuth.verifyPin` for the stated role, valid 30 s and for one call. JS never receives or passes a token. Without a window → `E_AUTH_REQUIRED`.
+
+### 11.2 `PakEvent` (lifecycle and pairing)
+
+| Method | Returns | Notes |
+|---|---|---|
+| `checkDevice()` (sync) | `{ secure: boolean, keystore: 'strongbox'\|'tee'\|'software', unlockedDeviceRequired: boolean }` | PD-061 preconditions. No model, serial or alias |
+| `createEvent(config, adminPin: string, supervisorPin: string)` | `Promise<{ eventId, deviceCode: 'A01', fingerprint }>` | `config = { name, eventDate: 'YYYY-MM-DD', minAge, cap, display: 'ticket'\|'ticket_name', supervisorContact: string\|null }`. Atomic: index row, event DB, keys, signed `cfg`, both PIN verifiers, or nothing (PD-083 AC4). Native shows the device-credential prompt bound to the `K_wrap` encrypt `Cipher` (ADR-0004 §4.2, L7); cancel → `E_AUTH_REQUIRED`, nothing persisted. Admin needs API 30+ and a hardware Keystore with **no** software exception (ADR-0004 §4.3, L6, D-40). `E_EVENT_EXISTS`, `E_DEVICE_NOT_SECURE`, `E_DEVICE_UNSUPPORTED`, `E_KEYSTORE_NOT_HARDWARE`, `E_AUTH_REQUIRED`, `E_PIN_FORMAT`, `E_PIN_REUSED`, `E_STORE_INVALID_VALUE` |
+| `updateEventInfo(eventId, { name, supervisorContact })` | `Promise<void>` | Admin only. Rules and the event date are not accepted here. After the lock, any rule or date change is refused with `E_RULES_LOCKED` (ADR-0004 §6, L10) |
+| `startPairing(eventId)` | `Promise<{ sessionId }>` | Admin. Opens or reuses a pairing window: an `admin` PIN window, then the device-credential gate (ADR-0004 §4.2). A window allows 3 incomplete sessions and closes on admin "Codes differ" (§5.3). `E_AUTH_REQUIRED`, `E_KEY_INVALIDATED`, `E_PAIR_LIMIT`, `E_PAIR_WRONG_MODE` |
+| `joinEvent()` | `Promise<{ sessionId }>` | Agent, device with no active event. `E_PAIR_WRONG_MODE`, `E_DEVICE_NOT_SECURE`, `E_KEYSTORE_NOT_HARDWARE` |
+| `advancePairing(sessionId)` | `Promise<void>` | Admin: from `show_pairing_qr` to `scan_reveal` (the operator's "Next"). `E_PAIR_WRONG_STEP` |
+| `confirmCode(sessionId, matches: boolean)` | `Promise<void>` | Both sides. `false` → `failed` with `E_PAIR_CODE_MISMATCH` (admin: window closed). Admin `true` → native device-credential prompt with a `CryptoObject` on the unwrap `Cipher` (ADR-0004 §4.2, M1); cancel → `failed` with `E_AUTH_REQUIRED`. Native refuses a `true` sent less than 1.5 s after the code was shown (`E_PAIR_WRONG_STEP`, L11) |
+| `finishPairing(sessionId)` | `Promise<void>` | Admin "Done", only after the agent showed "Ready" and within 180 s of `W`: `pending` → `active`. Later → `unconfirmed` (ADR-0004 §5.4, M3) |
+| `cancelPairing(sessionId)` | `Promise<void>` | Either side, any step |
+| `getPairedDevices(eventId)` | `Promise<Array<{ deviceCode, state: 'pending'\|'active'\|'unconfirmed'\|'discarded'\|'revoked', deviceFingerprint: string, lastSeq: number, lastImportAt: number\|null }>>` | Admin (PD-071). `deviceFingerprint` is the `S_dev` display string (ADR-0004 §5.4). No key, no signature |
+| `promoteDevice(eventId, deviceCode)` | `Promise<void>` | Admin, `supervisor` window, `unconfirmed` → `active` after the in-person fingerprint check (M11) |
+| `discardDevice(eventId, deviceCode)` | `Promise<void>` | Admin, `supervisor` window, `unconfirmed` → `discarded`; the code returns to the pool, its `S_dev` stays denied (M11) |
+| `getDeviceFingerprint(eventId)` | `Promise<string>` | Agent: its own `S_dev` display string, for the promote check |
+| `revokeDevice(eventId, deviceCode, reasonCode)` | `Promise<void>` | Admin, `supervisor` window (PD-071). Later story; signature fixed here |
+| `abandonEvent(eventId)` | `Promise<void>` | Agent, `supervisor` window (PD-092 AC1). Crypto-shredding order of ADR-0005 §4 |
+| `finishEvent(eventId)` | `Promise<void>` | Agent, `supervisor` window, only after a verified final-batch receipt (`E_RECEIPT_REQUIRED` otherwise): same crypto-shredding, reason `finished` (ADR-0004 §10.1, M4, PD-093). The 7-day sweep on start or resume is native, with no method (D-38) |
+| `showReceipt(eventId, deviceCode)` | `Promise<{ sessionId }>` | Admin. Renders the signed receipt `F` in `PakQrView` (ADR-0004 §10.2). `E_NO_FINAL_BATCH` if no complete final batch was imported for that device |
+| `scanReceipt(eventId)` | `Promise<{ sessionId }>` | Agent, after "Send final batch". Scans `F` through `PakCameraView` `purpose: 'qr'`. Result in `onReceipt` |
+
+**Event `onPairing`** (codegen `EventEmitter`):
+```
+{ sessionId: string,
+  role: 'admin' | 'agent',
+  state: 'authenticating' | 'scan_join' | 'show_pairing_qr' | 'scan_reveal'   // admin
+       | 'show_join_qr' | 'scan_pairing_qr' | 'scan_w' | 'pins_pending' | 'ready' // agent
+       | 'confirm_code' | 'show_w' | 'paired' | 'failed' | 'cancelled',
+  code?: string,            // 6 ASCII digits, from confirm_code on
+  eventName?: string,       // from confirm_code on (agent: from the verified cfg)
+  fingerprint?: string,     // 'XXXX XXXX XXXX XXXX' (ADR-0004 §5.5)
+  deviceCode?: string,      // 'A02'…'A11', from show_pairing_qr (admin) / pins_pending (agent)
+  deviceFingerprint?: string, // S_dev display string, agent 'ready' only
+  error?: string }          // only with state 'failed' (or a transient E_PAIR_INVALID_QR while scanning)
+```
+**Event `onReceipt`**: `{ sessionId, role: 'admin'|'agent', state: 'show_receipt' | 'scanning' | 'verified' | 'failed', error?: string }`. No field of the receipt crosses.
+
+The agent's `confirm_code` state is the one that shows `R` in `PakQrView`. `show_w` is admin-only. The agent goes `scan_w` → `pins_pending` (after `W` import; PIN setup through `PakAuth`) → `ready`. The admin goes `show_w` → `paired` on `finishPairing`.
+
+### 11.3 `PakStore` (typed repository, ADR-0005)
+
+| Method | Returns | Notes |
+|---|---|---|
+| `getActiveEvent()` | `Promise<null \| { eventId, mode: 'admin'\|'agent', deviceCode, state, name, eventDate: 'YYYY-MM-DD', minAge, cap, display, expiredCards: 'refuse', rulesLocked: boolean, supervisorContact, fingerprint, pinsSet: { admin: boolean, agent: boolean, supervisor: boolean } }>` | Agent rules come from the verified signed `cfg` (ADR-0004 §6) |
+| `listEvents()` | `Promise<Array<{ eventId, state, name: string\|null, eventDate: string\|null }>>` | Closed events read-only (PD-082 AC4). Name is `null` after purge |
+| `findByRef(eventId, ref)` | `Promise<null \| { ticket, deviceCode }>` | T-dup lookup (ADR-0005 §9). `ref` must be 43-char base64url **and issued by native** in the last 10 min (ADR-0005 §7 provenance, M6), else `E_REF_NOT_ISSUED` |
+| `commitRegistration(eventId, { ref, birthYear, presenceChecked: true })` | `Promise<{ ticket, seq }>` | Atomic: provenance check (`E_REF_NOT_ISSUED`), re-check `ref` (`E_STORE_DUPLICATE` if already accepted), allocate the ticket, append the op. `presenceChecked` must be `true` (D-28) |
+| `recordRefusal(eventId, reasonCode)` | `Promise<{ seq }>` | Reason code only, closed list (PD-020 AC11) |
+| `lastOutcome(eventId)` | `Promise<null \| { ticket, at }>` | PD-037 F-1a |
+| `getCounts(eventId)` | `Promise<{ accepted, refusedByReason: {[code]: number}, perDevice: Array<{ deviceCode, accepted }> }>` | Dashboard (PD-086) |
+| `getManualLookupState(eventId)` | `Promise<{ locked: boolean, remaining: number }>` | PD-038 counter in the native-only `lookup_limit` table, for display. **Enforcement is inside native `hmacReference`** (L12): every call consumes one lookup, and once the limit is reached it rejects with `E_LOOKUP_LOCKED`. This amends §4.1 and §9.4 (JS keeps its call-site check as UX only) |
+| `resetManualLookup(eventId)` | `Promise<void>` | `supervisor` window (PD-091 AC1) |
+
+Import, merge, closure, snapshot, draw and hand-over methods are added by a further amendment with PD-072…PD-088.
+
+### 11.4 `PakAuth` (PIN verifiers, ADR-0004 §8)
+
+| Method | Returns | Notes |
+|---|---|---|
+| `setPin(eventId, role: 'admin'\|'agent'\|'supervisor', pin: string)` | `Promise<void>` | Every role: 4–6 ASCII digits (`E_PIN_FORMAT`; D-39, ADR-0004 §8). `supervisor` ≠ `admin`, and on A01 `agent` ≠ `admin` (`E_PIN_REUSED`, L13). Setting a PIN that already exists needs the role's own window (change), or a `supervisor` window for the **agent** PIN only (PD-091 AC2). **Nothing ever resets the admin PIN** (M3) |
+| `verifyPin(eventId, role, pin: string)` | `Promise<{ ok: boolean, locked: boolean, retryAfterSec: number }>` | A wrong PIN resolves `ok: false`, it does not reject. Backoff per ADR-0004 §8 (persisted count, monotonic, re-armed after reboot). On success, opens that role's native window (§11.1) |
+| `lockSession(eventId)` | `Promise<void>` | Closes every open window (background, inactivity, PD-063) |
+
+### 11.5 Views (ADR-0006)
+- `PakQrView`: props `{ sessionId: string, active: boolean }`. No events, no commands.
+- `PakCameraView`: props `{ sessionId: string, active: boolean, purpose: 'card' | 'qr', torch: boolean }`. This replaces the `active`/`torch` list of §4. In `qr` mode its results reach JS only as `onPairing`. In `card` mode they reach JS only as the §4.2 `PakScanner` events.
+
+### 11.6 What may cross the bridge (additions to §4.3)
+
+| Data | Crosses? |
+|---|---|
+| `eventId`, `sessionId`, device codes, state enums, booleans, counts, `seq`, epoch-ms times | Yes |
+| The 6-digit code, event name, admin-key and `S_dev` fingerprint display strings (ADR-0004 §5.4, §5.5) | Yes, native → JS, for display. Event name and date are never logged (L15) |
+| Event rules and supervisor contact | Yes, both ways (creation; `getActiveEvent`) |
+| Ticket numbers, birth year, `ref` (as in §4.3), reason codes | Yes, under ADR-0005 §7 shapes. `ref` goes JS → native only in `findByRef`/`commitRegistration`, and no method lists references |
+| PINs | **JS → native only**, in `createEvent`, `setPin` and `verifyPin`. Never returned, stored, echoed in an error or logged. JS clears its PIN state right after the call. Same handling as §8.3 conditions 2–4 |
+| QR payloads (`J`, `P`, `R`, `W`, receipt `F`), batch hashes, `fileId`, decoded QR bytes, nonces, commitments, `tag`, transcripts, `cfg` bytes, signatures, public keys (`E_adm`, `S_adm`, `S_dev`) | **Never** |
+| Keys of any kind, wrapped or not (`K_ref`, its copy, `K_wrap`, `K_dev`, `K_pin`, DB key), Keystore aliases | **Never** |
+| PIN verifiers, salts, failure counters (only `locked`, `retryAfterSec`) | **Never** |
+| SQL, file paths, row ids, the device index contents beyond §11.3 results | **Never** |
+| Any authorization token | **Never**: windows stay native (§11.1) |
+
+### 11.7 New codes for the §8.4 closed list
+All match `^E_[A-Z_]+$`. rn-dev adds them to the logger's closed list (PD-020 AC11).
+
+| Code | Raised by | Meaning |
+|---|---|---|
+| `E_PAIR_INVALID_QR` | `onPairing` | Not a PakDraw pairing QR, wrong version, bad signature, bad AEAD or commitment |
+| `E_PAIR_WRONG_STEP` | `onPairing`, `advancePairing` | A valid QR or call for another step (e.g. `W` before "Codes match") |
+| `E_PAIR_WRONG_SESSION` | `onPairing` | A `P`, `R` or `W` from another session (tag mismatch) |
+| `E_PAIR_EXPIRED` | `onPairing` | The local 120 s deadline passed (ADR-0004 §5.3) |
+| `E_PAIR_CODE_MISMATCH` | `onPairing` | An operator tapped "Codes differ" |
+| `E_PAIR_WRONG_MODE` | `startPairing`, `joinEvent` | Wrong device mode, or the device already has an active event |
+| `E_PAIR_LIMIT` | `startPairing` | 10 devices already `active` or `pending` (PD-084 AC4) |
+| `E_DEVICE_NOT_SECURE` | every method of the three modules, key-using `PakScanner` methods | No secure lock screen, checked on resume and before every DB open (H1) |
+| `E_DEVICE_UNSUPPORTED` | `createEvent` | Admin device below API 30 (ADR-0004 §4.3, D-40) |
+| `E_PINS_PENDING` | `PakStore` writes, exports, privileged calls | Agent PIN or supervisor PIN not yet set after pairing (M3) |
+| `E_REF_NOT_ISSUED` | `findByRef`, `commitRegistration` | `ref` was not issued by native recently (M6) |
+| `E_LOOKUP_LOCKED` | `PakScanner.hmacReference` | Manual-lookup limit reached; only the supervisor resets it (L12) |
+| `E_RECEIPT_INVALID` | `onReceipt` | Not a receipt, bad signature, another event or device |
+| `E_RECEIPT_MISMATCH` | `onReceipt` | A valid receipt for another batch or sequence than this device's final batch |
+| `E_RECEIPT_REQUIRED` | `finishEvent` | No verified final-batch receipt yet |
+| `E_NO_FINAL_BATCH` | `showReceipt` | No complete final batch imported for that device |
+| `E_EVENT_FINISHING` | `PakStore` writes on an agent | Final batch sent; registration is closed on this device, irreversibly (ADR-0004 §10.2, B1) |
+| `E_KEYSTORE_NOT_HARDWARE` | `createEvent`, `joinEvent` | Software-only Keystore. Admin: always refused (L6). Agent: refused unless an exception is logged |
+| `E_DEVICE_LOCKED` | any key-using method (API 24–27) | Device locked (ADR-0004 §11) |
+| `E_AUTH_REQUIRED` | privileged methods, `startPairing` | No PIN window, or the device-credential prompt was cancelled or failed |
+| `E_KEY_INVALIDATED` | `startPairing`, `PakStore` open | A Keystore key of the event was permanently invalidated (screen lock removed, ADR-0004 §4.1). For `K_wrap`: no more pairing. For the DB wrapping key: the event's data on this phone is lost |
+| `E_PIN_FORMAT` | `createEvent`, `setPin` | Not 4–6 ASCII digits |
+| `E_PIN_REUSED` | `createEvent`, `setPin` | Supervisor PIN equals the admin PIN |
+| `E_PIN_LOCKED` | `verifyPin` (as `locked: true`), privileged methods | Backoff in force |
+| `E_EVENT_EXISTS` | `createEvent` | An active event already exists (PD-082 AC4) |
+| `E_EVENT_NOT_FOUND` | any method with `eventId` | Unknown or purged event |
+| `E_RULES_LOCKED` | `updateEventInfo` | Rules are locked (D-37) |
+| `E_STORE_INVALID_VALUE` | `PakStore` writes, `createEvent` | A value fails ADR-0005 §7 |
+| `E_STORE_DUPLICATE` | `commitRegistration` | `ref` already accepted (race with another commit) |
+| `E_STORE_UNAVAILABLE` | `PakStore` | The DB cannot be opened (key missing or invalidated, file damaged) |
+
+The existing `E_INVALID_ARGUMENT`, `E_KEYSTORE`, `E_INTERNAL`, `E_CAMERA_PERMISSION` and `E_CAMERA_UNAVAILABLE` also apply to these modules.
+
+### 11.8 Consequences
+- **android-native-dev**: the three modules, two views and codes above. All three ADRs are Accepted; PD-008 field-distribution preconditions still apply before any field use.
+- **rn-dev**: the five Flow specs exactly as above (reviewed by lead-dev); logger codes; screens use only these results.
+- **qa-engineer**: spec-shape test (no method or prop outside §11.2–§11.5); the closed-code test extended; PD-020 log scans on creation, pairing and PIN flows.
+- **security-reviewer**: sign off §11.6 (PINs JS → native) and §11.7.
