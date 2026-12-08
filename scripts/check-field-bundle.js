@@ -5,6 +5,11 @@
  * literal `__DEV__ ? require('./demoScanSource') : …`, which Metro folds
  * away when bundling with dev=false; this check proves it on a real bundle.
  *
+ * PD-082: until the admin UI ships in the field build, the mode chooser,
+ * the admin screens, their strings and the DEV admin fakes are kept out the
+ * same way (App.jsx `__DEV__ ? require('./src/flow/RoleRouter') : null`).
+ * ADMIN_MARKERS are their string literals (screen testIDs, EN strings).
+ *
  * Usage (repo root):
  *   node scripts/check-field-bundle.js <bundle.js>
  *       check an existing bundle (e.g. one extracted from the field APK)
@@ -15,6 +20,7 @@
  * Rules (marker names are printed, never surrounding bundle text):
  *   FIELD-BUNDLE-DEMO-DATA  a demo marker is present (fictitious ID prefix
  *                           with dash, demo names, demo event, demo module)
+ *   FIELD-BUNDLE-ADMIN-UI   an admin-shell marker is present (PD-082)
  *   FIELD-BUNDLE-DEV-MODE   the bundle was not built with dev=false
  *   FIELD-BUNDLE-NOT-APP    the file does not look like the PakDraw bundle
  *
@@ -42,6 +48,25 @@ const DEMO_MARKERS = Object.freeze([
   'DEMO_EVENT',
   'DEMO_REGISTRY_SEED',
 ]);
+const ADMIN_MARKERS = Object.freeze([
+  'mode-chooser-screen',
+  'create-event-screen',
+  'admin-home-screen',
+  'supervisor-tools-screen',
+  'abandon-event-screen',
+  'Create an event',
+  'Join an event',
+  'Supervisor tools',
+  'Creating the event keys',
+  'Pairing comes in a later build',
+  "this event's data cannot be recovered",
+  'DEV_ADMIN_DEMO_DEVICES',
+  // The in-memory A4 fakes (accept-anything PIN check while no supervisor
+  // PIN is set): their export names and their error message.
+  'createFakeAdminServices',
+  'devAdminServices',
+  'PakDraw DEV fake rejected the call',
+]);
 const DEV_FALSE = '__DEV__=false';
 const APP_MARKER = 'PakDraw';
 
@@ -60,6 +85,11 @@ function checkBundleText(text) {
   for (const marker of DEMO_MARKERS) {
     if (text.includes(marker)) {
       violations.push({ rule: 'FIELD-BUNDLE-DEMO-DATA', marker });
+    }
+  }
+  for (const marker of ADMIN_MARKERS) {
+    if (text.includes(marker)) {
+      violations.push({ rule: 'FIELD-BUNDLE-ADMIN-UI', marker });
     }
   }
   return violations;
@@ -123,7 +153,9 @@ function main(argv) {
       }
       return 1;
     }
-    console.log('PASS check-field-bundle: no demo data, dev=false');
+    console.log(
+      'PASS check-field-bundle: no demo data, no admin UI, dev=false',
+    );
     return 0;
   } finally {
     if (tmpDir) {
@@ -136,4 +168,4 @@ if (require.main === module) {
   process.exitCode = main(process.argv.slice(2));
 }
 
-module.exports = { checkBundleText, DEMO_MARKERS, main };
+module.exports = { checkBundleText, DEMO_MARKERS, ADMIN_MARKERS, main };

@@ -34,7 +34,6 @@ export const DEFAULT_RULES = Object.freeze({
   majorityAge: DEFAULT_MAJORITY_CONFIG.majorityAge,
   referenceDateRule: DEFAULT_MAJORITY_CONFIG.referenceDateRule,
   leapDayRule: DEFAULT_MAJORITY_CONFIG.leapDayRule,
-  acceptExpired: false,
 });
 
 const MISSING = Object.freeze({ value: null, status: 'missing' });
@@ -200,7 +199,8 @@ export function buildConfirmModel(fields, edits, rules, today) {
   if (!blockReason) {
     if (majority && majority.status === MAJORITY_STATUS.UNDERAGE) {
       verdict = 'under18';
-    } else if (expired && !rules.acceptExpired) {
+    } else if (expired) {
+      // D-36: expired cards are always refused, no per-event setting.
       verdict = 'expired';
     } else {
       verdict = 'ok';

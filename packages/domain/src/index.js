@@ -18,6 +18,7 @@ module.exports = Object.freeze({
   ...require('./dates'),
   ...require('./idInputMask'),
   ...require('./majority'),
+  ...require('./eventConfig'),
   ...require('./dedup'),
   ...require('./logger'),
 });

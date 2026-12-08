@@ -47,11 +47,14 @@ import { defaultScanSource } from './scanSources';
  *    Default: DEV demo scenarios; field build: always 'none'.
  *  - registry: { nextTicket(), count() } (in memory until PD-019).
  *  - clock: { today() } for age and expiry.
- *  - rules: { majorityAge, referenceDateRule, leapDayRule, acceptExpired };
+ *  - rules: { majorityAge, referenceDateRule, leapDayRule } (expired cards
+ *    are always refused, D-36);
  *    default from the domain's event-creation defaults (18, D-29).
  *  - lookupManual(typedDigits) -> Promise<{ kind: 'new' } | duplicate>
  *    TODO(PD-038/PD-019): native hmacReference + index lookup.
  *  - logger: PD-020 logger; reason codes and numbers only.
+ *  - extraAction: DEV admin shell only (RoleRouter), one more link on the
+ *    Start screen; ignored in the field build.
  *
  * Identity values live only in this component's reducer state for the
  * current participant (ADR-0001 §4.5) and are reset on next, rescan,
@@ -79,6 +82,7 @@ export default function AgentFlow({
   supervisorContact = null,
   fatalNotice = false,
   onDismissFatalNotice,
+  extraAction = null,
 }) {
   // Defaults are created once per mount (a fatal reset remounts the tree).
   // F9: the test/demo props (scanSource, event, simulatedCard,
@@ -332,6 +336,7 @@ export default function AgentFlow({
           onLock={act.lock}
           onScan={act.scan}
           onManual={act.manual}
+          extraAction={__DEV__ ? extraAction : null}
         />
       );
       break;
