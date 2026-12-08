@@ -216,7 +216,17 @@ test('AC2: backs include the 12-digit serial and repeat the ID', () => {
 // Independent oracle of the PD-014 positional OCR fix: look-alike letters at
 // numeric ICAO positions (line 1: 14; line 2: 0-6, 8-14, 29) read as digits.
 function positionalFix([l1, l2, l3]) {
-  const map = { O: '0', Q: '0', D: '0', I: '1', L: '1', Z: '2', S: '5', G: '6', B: '8' };
+  const map = {
+    O: '0',
+    Q: '0',
+    D: '0',
+    I: '1',
+    L: '1',
+    Z: '2',
+    S: '5',
+    G: '6',
+    B: '8',
+  };
   const fix = (l, positions) =>
     [...l].map((c, k) => (positions.includes(k) && map[c]) || c).join('');
   const l2pos = [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 29];
@@ -248,7 +258,11 @@ test('MRZ OCR in the DOB: positional fix restores it (valid, corrected) or fails
   assert.ok(fixed.length >= 1 && failing.length >= 1);
   assert.equal(fixed.length, index.counts.mrzOcrFixed);
   for (const m of fixed) {
-    assert.notDeepEqual(checks(m.lines), m.expected.checks, `${m.id}: raw lines must fail`);
+    assert.notDeepEqual(
+      checks(m.lines),
+      m.expected.checks,
+      `${m.id}: raw lines must fail`,
+    );
     assert.deepEqual(checks(positionalFix(m.lines)), m.expected.checks, m.id);
     assert.equal(m.expected.valid, true, m.id);
     assert.deepEqual(m.expected.corrected, ['dateOfBirth'], m.id);

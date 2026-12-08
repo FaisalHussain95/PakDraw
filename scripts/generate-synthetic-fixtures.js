@@ -661,7 +661,17 @@ function mrzForPerson(p, overrides = {}) {
 // PD-014 positional OCR fix (Td1MrzParser): a letter at a position ICAO 9303
 // fixes as numeric (DOB, expiry, check digits) is read as its look-alike digit
 // before the checks. The document number and optional data are never altered.
-const MRZ_TO_DIGIT = { O: '0', Q: '0', D: '0', I: '1', L: '1', Z: '2', S: '5', G: '6', B: '8' };
+const MRZ_TO_DIGIT = {
+  O: '0',
+  Q: '0',
+  D: '0',
+  I: '1',
+  L: '1',
+  Z: '2',
+  S: '5',
+  G: '6',
+  B: '8',
+};
 const MRZ_NUMERIC = [
   [0, [14], 'documentNumber'],
   [1, [0, 1, 2, 3, 4, 5, 6], 'dateOfBirth'],
@@ -1133,7 +1143,9 @@ function generate(seed = DEFAULT_SEED) {
         fx.expected.checks.dateOfBirth !== 'invalid' ||
         !(fx.expected.corrected || []).includes('dateOfBirth')
       ) {
-        throw new Error('generator bug: fix-fails-check must fail the DOB check');
+        throw new Error(
+          'generator bug: fix-fails-check must fail the DOB check',
+        );
       }
       mrz.push(fx);
     }
