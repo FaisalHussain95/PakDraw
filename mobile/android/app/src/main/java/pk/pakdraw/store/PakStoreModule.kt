@@ -7,7 +7,6 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.ReadableType
 import com.facebook.react.bridge.WritableMap
-import pk.pakdraw.refs.RefsRegistry
 import pk.pakdraw.scanner.NativePakStoreSpec
 
 /**
@@ -20,8 +19,8 @@ import pk.pakdraw.scanner.NativePakStoreSpec
  *   [StoreBoundary]; no Throwable, no exception text.
  * - Results carry only A4 §11.6 data: ids, enums, booleans, counts, tickets, epoch-ms times,
  *   event name/date/rules. Never a ref, key, alias, path, SQL or row id.
- * - On host pause (background, screen off) the DBs are checkpointed and closed and the issued
- *   refs are forgotten (ADR-0005 §4 "Close", §7).
+ * - On host pause (background, screen off) the DBs are checkpointed and closed, the issued
+ *   refs are forgotten and every PIN window is closed (ADR-0005 §4 "Close", §7; A4 §11.1).
  *
  * Event creation is not a PakStore method: `PakEvent.createEvent` (step 5) calls the internal
  * [PakStoreRepository.createEventStore].
@@ -199,17 +198,11 @@ class PakStoreModule(reactContext: ReactApplicationContext) :
 
   // ------------------------------------------------------------- lifecycle (ADR-0005 §4)
 
-  override fun onHostResume() = Unit
+  override fun onHostResume() = runtime.onForeground()
 
-  override fun onHostPause() {
-    RefsRegistry.issuedRefs.clear()
-    closeOnExecutor()
-  }
+  override fun onHostPause() = runtime.onBackground()
 
-  override fun onHostDestroy() {
-    RefsRegistry.issuedRefs.clear()
-    closeOnExecutor()
-  }
+  override fun onHostDestroy() = runtime.onBackground()
 
   override fun invalidate() {
     try {

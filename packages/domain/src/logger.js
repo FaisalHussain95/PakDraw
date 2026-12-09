@@ -75,8 +75,9 @@ const VIOLATIONS = Object.freeze({
 
 /**
  * Closed set of error codes that may be logged. Native codes are the ones
- * PakScanner rejects with (ADR-0001 amendment A1, §8.4). A new native code
- * must be added here (reviewed change); until then it logs as E_UNKNOWN.
+ * PakScanner rejects with (ADR-0001 amendment A1, §8.4), plus the A4 §11.7
+ * codes PakAuth can reject with (PD-070). A new native code must be added
+ * here (reviewed change); until then it logs as E_UNKNOWN.
  */
 const ERROR_CODES = Object.freeze([
   'E_INVALID_ARGUMENT',
@@ -91,6 +92,23 @@ const ERROR_CODES = Object.freeze([
   'E_OCR_FAILED',
   'E_INTERNAL',
   'E_UNKNOWN',
+  // PakAuth and PakStore (ADR-0001 A4 §11.3, §11.4, §11.7). A JVM test
+  // (StoreBoundaryTest) checks every native StoreCode and AuthCode is here.
+  'E_PIN_FORMAT',
+  'E_PIN_REUSED',
+  'E_PIN_LOCKED',
+  'E_AUTH_REQUIRED',
+  'E_PINS_PENDING',
+  'E_DEVICE_NOT_SECURE',
+  'E_DEVICE_LOCKED',
+  'E_EVENT_NOT_FOUND',
+  'E_KEY_INVALIDATED',
+  'E_STORE_UNAVAILABLE',
+  'E_STORE_INVALID_VALUE',
+  'E_STORE_DUPLICATE',
+  'E_REF_NOT_ISSUED',
+  'E_LOOKUP_LOCKED',
+  'E_EVENT_EXISTS',
 ]);
 const ERROR_CODE_SET = new Set(ERROR_CODES);
 

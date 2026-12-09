@@ -15,6 +15,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import pk.pakdraw.auth.PinRecord
+import pk.pakdraw.auth.PinRole
 import pk.pakdraw.refs.BoundedIssuedRefs
 import pk.pakdraw.refs.ManualLookupGate
 import pk.pakdraw.refs.Ref
@@ -38,15 +40,7 @@ class PakStoreInstrumentedTest {
   private val realSecurity by lazy { KeyguardDeviceSecurity(context) }
 
   private var authWindow = false
-  private val auth =
-      object : StoreAuthorization {
-        override fun pinsSet(eventId: String) = StoreAuthorization.PinsSet(true, true, true)
-
-        override fun pinsPending(eventId: String) = false
-
-        override fun consumeWindow(eventId: String, role: String): Boolean =
-            (authWindow && role == "supervisor").also { authWindow = false }
-      }
+  private val auth = StoreAuthorization { _, role -> (authWindow && role == "supervisor").also { authWindow = false } }
 
   private val name = "Test Mela Alpha"
 
@@ -102,6 +96,9 @@ class PakStoreInstrumentedTest {
         ),
     )
     r.activateEvent(id)
+    // PIN rows (shape only; PakAuthInstrumentedTest covers real verifiers): not pins_pending.
+    val roles = if (mode == "admin") PinRole.entries else listOf(PinRole.AGENT, PinRole.SUPERVISOR)
+    r.writePins(id, roles.associateWith { PinRecord(ByteArray(16) { 1 }, ByteArray(32) { 2 }, 0, 0L, 0) }, null)
     return id
   }
 
@@ -247,8 +244,6 @@ class PakStoreInstrumentedTest {
     val insecure =
         object : DeviceSecurity {
           override fun isDeviceSecure() = false
-
-          override fun isDeviceLocked() = false
         }
     val r2 = repo(insecure)
     val calls: List<() -> Unit> =

@@ -38,8 +38,12 @@ internal object StoreValidation {
           "duplicate",
       )
 
-  /** Audit reasons (ADR-0005 §6). Never a value, never the event name or date. */
-  val AUDIT_REASONS =
+  /**
+   * Audit reasons of schema version 1, frozen: the V1 migration's CHECK is built from this list
+   * and must never change. New reasons go in [AUDIT_REASONS] with a migration that rebuilds the
+   * table (see StoreSchema V2).
+   */
+  val AUDIT_REASONS_V1 =
       listOf(
           "event_created",
           "lookup_locked",
@@ -50,6 +54,14 @@ internal object StoreValidation {
           "final_receipt",
           "finished",
       )
+
+  /**
+   * Audit reasons (ADR-0005 §6). Never a value, never the event name or date. V2 adds the PIN
+   * reasons (PD-070 AC5, PD-091 AC2): `locked_agent_pin` (agent PIN locked after 10 failures)
+   * and `reset_agent_pin` (a supervisor window set a new agent PIN). Named so the schema never
+   * contains `pin_` (the schema allowlist test bans it as a column-name prefix).
+   */
+  val AUDIT_REASONS = AUDIT_REASONS_V1 + listOf("locked_agent_pin", "reset_agent_pin")
   val AUDIT_ROLES = listOf("admin", "agent", "supervisor")
 
   private val BASE64URL = Regex("^[A-Za-z0-9_-]+$")

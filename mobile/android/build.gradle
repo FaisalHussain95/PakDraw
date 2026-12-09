@@ -1,7 +1,8 @@
 buildscript {
     ext {
         buildToolsVersion = "37.0.0"
-        minSdkVersion = 24
+        // D-44 (owner, 2026-12-09): every PakDraw phone, agent and admin, runs Android 11+.
+        minSdkVersion = 30
         compileSdkVersion = 37
         targetSdkVersion = 36
         ndkVersion = "27.1.12297006"

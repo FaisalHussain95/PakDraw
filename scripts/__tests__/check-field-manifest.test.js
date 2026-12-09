@@ -123,9 +123,40 @@ const withComponents = inner =>
 test('FIELD-COMPONENTS: allowlisted components pass', () => {
   const ok = withComponents(`
     <activity android:name="pk.pakdraw.app.MainActivity" android:exported="true" />
-    <provider android:name="androidx.startup.InitializationProvider" android:exported="false" />
-    <receiver android:name="androidx.profileinstaller.ProfileInstallReceiver" android:exported="true" />`);
+    <provider android:name="androidx.startup.InitializationProvider" android:exported="false">
+      <meta-data android:name="androidx.lifecycle.ProcessLifecycleInitializer" android:value="androidx.startup" />
+    </provider>`);
   assert.deepEqual(checkFieldManifest(ok, { resDirs: [REAL_RES] }), []);
+});
+
+test('FIELD-NO-PROFILEINSTALLER: its initializer and receiver each fail', () => {
+  const bad = withComponents(`
+    <provider android:name="androidx.startup.InitializationProvider" android:exported="false">
+      <meta-data android:name="androidx.profileinstaller.ProfileInstallerInitializer" android:value="androidx.startup" />
+    </provider>
+    <receiver android:name="androidx.profileinstaller.ProfileInstallReceiver" android:exported="true" />`);
+  assert.deepEqual(rules(checkFieldManifest(bad, { resDirs: [REAL_RES] })), [
+    'FIELD-NO-PROFILEINSTALLER',
+    'FIELD-NO-PROFILEINSTALLER',
+  ]);
+});
+
+test('the app manifest source removes the profileinstaller initializer and receiver', () => {
+  const main = fs.readFileSync(
+    path.resolve(
+      __dirname,
+      '../../mobile/android/app/src/main/AndroidManifest.xml',
+    ),
+    'utf8',
+  );
+  assert.match(
+    main,
+    /<meta-data\s+android:name="androidx\.profileinstaller\.ProfileInstallerInitializer"\s+tools:node="remove"\s*\/>/,
+  );
+  assert.match(
+    main,
+    /<receiver\s+android:name="androidx\.profileinstaller\.ProfileInstallReceiver"\s+tools:node="remove"\s*\/>/,
+  );
 });
 
 test('FIELD-COMPONENTS: the owner-kept ML Kit components pass', () => {

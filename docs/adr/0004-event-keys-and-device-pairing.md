@@ -1,7 +1,7 @@
 # ADR-0004: Event keys, admin/agent modes and device pairing
 
-- Status: **Accepted** (2026-12-08, security-reviewed), revision 2. The security review of rev 2 returned "accept with changes". SR-H1 is closed by design, and the four-QR protocol is accepted as the minimum. The review's changes are folded in (marked *(SR rev 2)* in §0), and the re-check's B1/B2 fixes are in §10.1–§10.2. Owner answers are recorded as **D-38** (agent sweep 7 days after the event date, §10.1), **D-39** (PINs stay 4–6 digits, §8), **D-40** (admin Android 11+, §4.3) and **D-41** (ML Kit telemetry kept, ADR-0006 §5). The owner decisions it records (D-16, D-18, D-20, D-32…D-41) are final. The admin API floor is still subject to the pilot phone list (OQ-12).
-- Date: 2026-12-07 (rev 1), 2026-12-08 (rev 2)
+- Status: **Accepted** (2026-12-08, security-reviewed), revision 2. The security review of rev 2 returned "accept with changes". SR-H1 is closed by design, and the four-QR protocol is accepted as the minimum. The review's changes are folded in (marked *(SR rev 2)* in §0), and the re-check's B1/B2 fixes are in §10.1–§10.2. Owner answers are recorded as **D-38** (agent sweep 7 days after the event date, §10.1), **D-39** (PINs stay 4–6 digits, §8), **D-40** (admin Android 11+, §4.3) and **D-41** (ML Kit telemetry kept, ADR-0006 §5). The owner decisions it records (D-16, D-18, D-20, D-32…D-41) are final. The admin API floor is still subject to the pilot phone list (OQ-12). **D-44** (2026-12-09) extends the Android 11+ floor to every PakDraw phone (§1, §4.3, §11).
+- Date: 2026-12-07 (rev 1), 2026-12-08 (rev 2); notes 2026-12-09 in §8 (PIN rules clarified at the PD-070 review) and for **D-44** (every phone Android 11+, minSdk 30: R5, R14, §1, §4, §4.1–§4.3, §5.7, §11, §16)
 - Stories: PD-078 (main), PD-024 (folded in), PD-061, PD-070, PD-071, PD-073 (snapshot hash, §12), PD-074, PD-075, PD-076, PD-080, PD-082…PD-085, PD-092.
 - Decisions recorded: D-5, D-16, D-18, D-20, D-24, D-25, D-32 (first device is admin, A01), D-33 (admin registers as A01), D-34 (no Live in V1), D-36 (expired cards always refused), D-37 (A02–A11, supervisor PIN typed on each agent, rules locked at first pairing or registration, pairing needs screen lock + admin PIN).
 - Related: [ADR-0001](0001-parsing-hmac-location-and-bridge-contract.md) A4 (bridge methods and codes), [ADR-0005](0005-encrypted-storage-pakstore.md) (DB key, native-only tables), [ADR-0006](0006-qr-and-camera-views.md) (QR render and scan).
@@ -14,7 +14,7 @@
 | R2 | The agent **commits** to a secret nonce in its join QR and reveals it in a short **reveal QR** after it has seen the admin's keys. The code covers that nonce. Pairing is therefore **four** QRs (J, P, R, W), not three | Rev 1's code could be forced by a two-sided relay (§5.6). SR-H1's three-QR flow keeps that flaw |
 | R3 | The device code is **pending** from the moment `W` is shown until the admin taps Done; it is never reused (§5.4) | SR-H1, PD-084 AC2 |
 | R4 | Local **monotonic** 120 s deadlines replace the `expiry` field and its ±10 min wall-clock check (§5.3) | D-26 low |
-| R5 | `setUnlockedDeviceRequired` fallback on API 24–27 (§11) | D-26 low, PD-061 AC3 |
+| R5 | `setUnlockedDeviceRequired` fallback on API 24–27 (§11). *Superseded by D-44 (2026-12-09): minSdk 30, the flag is always set, no fallback* | D-26 low, PD-061 AC3 |
 | R6 | `K_wrap` is bound to the **Android device credential**: a pairing window needs the screen lock and the admin PIN (§4, §5.1) | D-37 (PD-070 AC2b), owner-accepted |
 | R7 | The **event config** travels in `P`, signed by `S_adm`, and the rules lock at the first pairing or registration (§6) | PD-085 AC3, D-37 |
 | R8 | Device codes: A01 is the admin device, which registers too; agents are A02–A11 (§7) | D-32, D-33, D-37 |
@@ -23,7 +23,7 @@
 | R11 | Draw snapshot hash format (§12) | PD-073 AC1 (PO flag) |
 | R12 | No Live device in V1 (§13) | D-34 |
 | R13 | Screen-lock removal can destroy keys; native `isDeviceSecure` guard on resume and DB open; pilot matrix; warning text (§4.1) | *(SR rev 2)* H1 |
-| R14 | `K_wrap` per-use on API 30+ (`CryptoObject` at approve and at creation); 24–29 documented (§4.2) | *(SR rev 2)* M1, L7 |
+| R14 | `K_wrap` per-use on API 30+ (`CryptoObject` at approve and at creation); 24–29 documented (§4.2). *Since D-44 (2026-12-09) only the API 30+ path exists* | *(SR rev 2)* M1, L7 |
 | R15 | No automatic session restart; 3 incomplete sessions per window; admin "Codes differ" closes the window; audit (§5.3) | *(SR rev 2)* M2 |
 | R16 | `pins_pending` state; Done only after the agent shows "Ready"; supervisor never resets the admin PIN (§5.2, §8) | *(SR rev 2)* M3 |
 | R17 | Agent "Finish event" gated by a signed final-batch receipt, and the 7-day sweep (§10.1, §10.2) | *(SR rev 2)* M4, D-38, PD-093 |
@@ -39,7 +39,7 @@
 - Review H3: the pairing must resist a rogue admin screen and a photographed QR, run fully native, and use one Keystore import path. SR-H1 (D-26): `W` must not be released before both operators have confirmed the code.
 - Owner design (D-16): admin and agent modes. The admin device creates the event and its encryption key pair, and the private key never leaves it. Pairing is by a short-lived QR on a `FLAG_SECURE` screen, with a one-time code. Agents sign and encrypt their records to the admin. No admin key recovery (D-18).
 - Invariant (`CLAUDE.md`, D-20): *"store only the per-event HMAC reference (the HMAC key leaves the admin device only through the pairing QR, and is stored Keystore-wrapped on each device; ADR-0004)"*.
-- `minSdkVersion` is 24. Keystore ECDH needs API 31. Keystore RSA-OAEP decryption, ECDSA P-256, HMAC and AES-GCM work from API 23. `setUnlockedDeviceRequired` needs API 28. `setUserAuthenticationParameters` needs API 30.
+- `minSdkVersion` is **30** on every PakDraw phone, admin and agent (*owner decision D-44, 2026-12-09*; it was 24, with admin-only API 30 under D-40). Keystore ECDH needs API 31. Keystore RSA-OAEP decryption, ECDSA P-256, HMAC and AES-GCM work from API 23. `setUnlockedDeviceRequired` needs API 28. `setUserAuthenticationParameters` needs API 30.
 
 ## 2. Decision summary
 
@@ -63,9 +63,9 @@ This ADR implements the `CLAUDE.md` rule word for word:
 
 | Key | Where | Type and Keystore flags | Created | Leaves the device? | End |
 |---|---|---|---|---|---|
-| `K_ref` | Admin + every agent | HMAC-SHA256, 256-bit, `SecretKeyEntry` import, non-exportable, `setUnlockedDeviceRequired(true)` (API 28+, §11), **StrongBox preferred** (`setIsStrongBoxBacked`, TEE if StrongBox is absent or refuses the key) | Admin, at event creation (`SecureRandom`) | Only in `W`, wrapped (§5) | Not rotatable within an event. Deleted at event close (admin), finish or abandon (agents, §10.1) |
+| `K_ref` | Admin + every agent | HMAC-SHA256, 256-bit, `SecretKeyEntry` import, non-exportable, `setUnlockedDeviceRequired(true)` (always, D-44), **StrongBox preferred** (`setIsStrongBoxBacked`, TEE if StrongBox is absent or refuses the key) | Admin, at event creation (`SecureRandom`) | Only in `W`, wrapped (§5) | Not rotatable within an event. Deleted at event close (admin), finish or abandon (agents, §10.1) |
 | `K_ref` admin copy | Admin | AES-256-GCM ciphertext under `K_wrap`, in the event DB native-only `keys_meta` table (ADR-0005 §6) | Event creation | No | Deleted at event close |
-| `K_wrap` | Admin | AES-256-GCM, non-exportable, `setUserAuthenticationRequired(true)`, `setInvalidatedByBiometricEnrollment(false)`. API 30+: `setUserAuthenticationParameters(0, AUTH_DEVICE_CREDENTIAL)`, so **every** use needs a fresh credential bound to that `Cipher` (§4.2). API 24–29 (only if the owner rejects the admin API floor, §4.3): `setUserAuthenticationValidityDurationSeconds(60)` | Event creation | No | Deleted at event close |
+| `K_wrap` | Admin | AES-256-GCM, non-exportable, `setUserAuthenticationRequired(true)`, `setInvalidatedByBiometricEnrollment(false)`. `setUserAuthenticationParameters(0, AUTH_DEVICE_CREDENTIAL)`, so **every** use needs a fresh credential bound to that `Cipher` (§4.2). (The API 24–29 validity-duration variant is gone since D-44.) | Event creation | No | Deleted at event close |
 | `E_adm` | Admin (private), agents (public) | RSA-3072 `PURPOSE_DECRYPT`, OAEP SHA-256 / MGF1-SHA-1 | Event creation | Private never (D-16, D-18). Public in `P` | Deleted at purge |
 | `S_adm` | Admin (private), agents (public) | ECDSA P-256 | Event creation | Public only, in `P` | Deleted at purge |
 | `S_dev` | Each agent (private), admin (public, per device code) | ECDSA P-256, non-exportable, `setUnlockedDeviceRequired(true)`. **One key per join attempt** (alias `pd.join.<random>`), deleted when that attempt aborts or expires; orphan `pd.join.*` aliases are swept at launch | Agent, when it builds `J` | Public only, in `J` | Deleted at finish or abandon. Re-pairing = new key = new device code |
@@ -85,7 +85,7 @@ RSA-3072 for `E_adm` (unchanged from rev 1): Keystore RSA-OAEP decryption works 
 - **What can happen.** Removing the screen lock permanently invalidates `K_wrap`. On some Android 12+ builds it can also make keys created with `setUnlockedDeviceRequired(true)` **permanently unusable**: `K_ref`, `S_dev`, `K_dev`, `K_pin` and the DB wrapping key. On the admin that loses the event (no recovery, D-18). On an agent it loses the device's unsent registrations. Rev 2's claim that "paired devices, registration and the draw are not affected" is withdrawn: what survives is device- and version-dependent until the pilot matrix below is run.
 - **Native guard.** On every app resume and before every DB open, native checks `KeyguardManager.isDeviceSecure()`. If false, every `PakEvent`, `PakStore`, `PakAuth` and key-using `PakScanner` call rejects with `E_DEVICE_NOT_SECURE`, and the UI shows "Set your screen lock again to continue" until the lock is back. The guard stops use. It cannot undo an invalidation that the OS already applied.
 - **Warning.** The creation warning (PD-083 AC3), the pairing screens and the field guide say, in EN/UR: "Never remove or turn off this phone's screen lock during the event. Doing so can make the event's data unreadable on this phone." The PO adds this text to PD-083 AC3 and PD-085.
-- **Pilot test matrix** (android-native-dev with qa-engineer, before any field use): on API 28, 29, 30, 31, 33, 34 and 35 emulators and on every pilot phone, for each key of this table, record usable / invalidated after (a) changing the lock PIN, (b) switching PIN → pattern, (c) removing the lock then re-adding it, (d) removing it and rebooting. Results in `docs/qa/`. Any key that does not survive (a) or (b) blocks field use on that phone model.
+- **Pilot test matrix** (android-native-dev with qa-engineer, before any field use): on API 30, 31, 33, 34 and 35 emulators (28 and 29 dropped by D-44, 2026-12-09) and on every pilot phone, for each key of this table, record usable / invalidated after (a) changing the lock PIN, (b) switching PIN → pattern, (c) removing the lock then re-adding it, (d) removing it and rebooting. Results in `docs/qa/`. Any key that does not survive (a) or (b) blocks field use on that phone model.
 
 ### 4.2 `K_wrap` and the device credential (security review M1, L7)
 - **API 30+ (per-use).** The timeout is 0, so `K_wrap` works only through a `Cipher` authorized by `BiometricPrompt` with `DEVICE_CREDENTIAL` and a `CryptoObject`. Native shows that prompt at exactly two moments:
@@ -93,13 +93,14 @@ RSA-3072 for `E_adm` (unchanged from rev 1): Keystore RSA-OAEP decryption works 
   - at **`createEvent`** (L7), on the `ENCRYPT` cipher that wraps the first `K_ref` copy. If the admin cancels, creation is rolled back (PD-083 AC4) and nothing is persisted.
   A normal phone unlock does not authorize `K_wrap`, and an earlier prompt cannot be reused.
 - **Opening a pairing window**: the admin PIN (PakAuth), then a device-credential confirmation (`BiometricPrompt` `DEVICE_CREDENTIAL`, no `CryptoObject`: a UI gate, D-37). The window ends after 3 incomplete sessions, on "Codes differ" at the admin, when the admin leaves the pairing screen, or on background (§5.3).
-- **API 24–29 (only if L6 is rejected, §4.3).** A key with a validity duration is authorized by **any** lock-screen authentication in the last 60 s, **including the normal phone unlock** and a fingerprint. There the admin PIN is the effective gate. The explicit prompt still runs before each approve and at creation.
+- *(API 24–29 validity-duration branch: removed by D-44, 2026-12-09. minSdk is 30, so only the per-use path above exists.)*
 - Removing the screen lock invalidates `K_wrap` (§4.1): `startPairing` then rejects with `E_KEY_INVALIDATED`.
 
 ### 4.3 Admin device API floor (security review L6, D-40)
-- The **admin** device needs **API 30+** (API 28 is the minimum for `setUnlockedDeviceRequired`; API 30 is needed for §4.2's per-use credential) and a **hardware-backed Keystore with no software exception**. `createEvent` rejects otherwise (`E_KEYSTORE_NOT_HARDWARE`, `E_DEVICE_UNSUPPORTED`).
-- **Agents** keep `minSdk` 24 with the §11 fallback and a "reduced protection" notice on Android 7–8 (D-40, PD-085 AC1b), and the PD-061 AC1 logged exception for a software Keystore stays available to agents only.
-- **Owner decision D-40**: Android 11 (API 30)+, hardware Keystore, no exception. Still to be checked against the pilot phone list (OQ-12). §4.2's API 24–29 branch therefore never applies to `K_wrap` (an admin-only key). It is kept only as the record of what would apply if the pilot list forced a change.
+- The **admin** device needs API 30+ (for §4.2's per-use credential) and a **hardware-backed Keystore with no software exception**. `createEvent` rejects a software Keystore with `E_KEYSTORE_NOT_HARDWARE`. `E_DEVICE_UNSUPPORTED` stays in the code list as a defensive check; with minSdk 30 the app cannot be installed below API 30.
+- **Agents**: also API 30+ (D-44). The PD-061 AC1 logged exception for a software Keystore stays available to agents only.
+- **Owner decision D-40**: admin Android 11 (API 30)+, hardware Keystore, no exception.
+- **Owner decision D-44 (2026-12-09)**: **every** PakDraw phone, admin and agent, needs Android 11+ (`minSdkVersion 30` in `mobile/android/build.gradle`). This supersedes the agents' `minSdk` 24, the §11 fallback and the Android 7–8 "reduced protection" notice (PD-085 AC1b). The pilot phone list (OQ-12) is checked against API 30.
 
 ## 5. Pairing protocol (native, in person), rev 2
 
@@ -166,7 +167,7 @@ All QR payloads are binary (QR byte mode), built and parsed in Kotlin only: magi
 - **Replay.** Ephemeral keys are single-use, deadlines are local (§5.3), the tag binds `P`, `R`, `W` to one session, and the AAD of `W` binds `TH` and the device code.
 
 ### 5.7 Import path
-`SecretKeyEntry` import with zeroed buffers, not `WrappedKeyEntry` (unchanged from rev 1: secure import needs API 28+ and has uneven vendor support). `K_ref` passes through native memory for milliseconds, as on the admin at creation. One path only.
+`SecretKeyEntry` import with zeroed buffers, not `WrappedKeyEntry` (unchanged from rev 1: secure import has uneven vendor support; the API 28 floor it needed is moot since D-44). `K_ref` passes through native memory for milliseconds, as on the admin at creation. One path only.
 
 ### 5.8 QR sizes
 `J` ≈ 190 B, `R` ≈ 40 B, `W` ≈ 80 B. `P` ≈ 1.0–1.2 KB (RSA-3072 SPKI ≈ 420 B, signed cfg ≈ 300–500 B with an Urdu event name). Rendered at error-correction **L** (screen to camera, no print damage), that is about QR version 25–28 (ADR-0006). PD-078 measures scan time on the pilot low-end phones. Fallback if too slow: move `cfg` and `cfgSig` into the `W` plaintext and keep only the event name in `P` (the name stays bound by `sig`). `E_adm.pub` is never dropped from `P`.
@@ -210,6 +211,11 @@ All QR payloads are binary (QR byte mode), built and parsed in Kotlin only: magi
 - **The supervisor can never reset the admin PIN** (M3). A forgotten admin PIN means no more admin actions on that event. The phone itself keeps its data until purge (D-18 applies).
 - **Pins pending (M3).** On an agent, the event is in a native `pins_pending` state from the import of `W` until both the agent and the supervisor PINs are set. In that state every registration, export and privileged call rejects with `E_PINS_PENDING`.
 - Privileged native calls (revoke, discard, promote, reset the lookup lock, finish, abandon, closure exception, cancel a draw result) check a short native authorization window opened by a successful `verifyPin` for the required role. JS never holds a token (ADR-0001 A4).
+- **Note (2026-12-09, lead-dev review of PD-070).** The bridge-level details are in ADR-0001 §11.9.
+  - *Distinct PINs.* Agent ≠ supervisor on every device, in addition to supervisor ≠ admin and agent ≠ admin on A01. A device can check this because both verifiers are local. Reuse comparisons are rate-limited by a separate, persisted per-role reuse-check budget, not by the login counters: see ADR-0001 §11.9 item 3 (same backoff schedule as logins, no permanent lock, reset by that role's own successful `verifyPin`; PIN changes never touch login counters). *2026-12-09: this replaces the earlier rule that each comparison counted as a failed login guess against the other role.* Because the two budgets are independent, a saturated attacker gets about 2 guesses per hour against one role instead of about 1. This is accepted under D-39 (above). Frequent PIN changes can also be paused by `E_PIN_LOCKED` (ADR-0001 §11.9 item 3).
+  - *Counting.* "Failures are written before the result is returned" is tightened: the failure is written **before the comparison**. A success then clears the count. A malformed PIN counts as a wrong guess.
+  - *Pins pending on A01.* A01 is never in `pins_pending` once `createEvent` has set the admin and supervisor PINs. Its registration path still needs A01's agent PIN (§7, D-33). Admin-only actions do not.
+  - *A01 agent PIN.* The first one is set under an `admin` or `supervisor` window. Later the agent changes it under its own window, or a supervisor resets it.
 
 ## 9. Batch crypto envelope (file-based, D-5, D-35)
 
@@ -268,14 +274,14 @@ The receipt proves to the agent that **the admin imported exactly the agent's fi
 - **Order of trust**: the supervisor still looks at the admin dashboard, but the device-side gate is the verified receipt, not the supervisor's word.
 - **Lost receipt path**: if the admin phone is lost (D-18), no receipt can exist. The agent uses abandon (PD-092) or waits for the 7-day sweep.
 
-## 11. API 24–27: no `setUnlockedDeviceRequired` (agents; admin only if §4.3 is rejected)
+## 11. `setUnlockedDeviceRequired` on every key (D-44)
 
-On API 28+, `K_ref`, `S_dev`, `K_dev`, `K_pin` and the DB wrapping key use `setUnlockedDeviceRequired(true)`: the Keystore refuses them while the device is locked. On API 24–27 that flag does not exist. Fallback:
-1. **Native lock guard**: every native method that uses one of these keys first checks `KeyguardManager.isDeviceLocked()` and rejects with `E_DEVICE_LOCKED` if it is locked. This is a software check, which a rooted attacker can bypass. It is not Keystore enforcement.
-2. **Close on lock**: the event DB is closed and the in-memory DB key zeroed when the app goes to the background or the screen turns off (ADR-0005 §4), so a locked phone holds no open DB.
-3. **Recorded, shown**: `PakEvent.checkDevice()` returns `unlockedDeviceRequired: false`. The setup screens show "reduced protection on this Android version". It is recorded in the audit log with the device code (PD-061 AC1 pattern).
-4. `isDeviceSecure` (screen lock required, checked on every resume, §4.1) and the hardware-backed Keystore check still apply.
-Whether to raise the agents' field `minSdk` to 28 waits on the pilot phone list (OQ-12).
+*2026-12-09, owner decision D-44: superseded. Rev 2's API 24–27 fallback (native `KeyguardManager.isDeviceLocked()` guard with `E_DEVICE_LOCKED`, `checkDevice().unlockedDeviceRequired: false`, "reduced protection" notice and audit entry) is removed, because minSdk is 30.*
+
+- `K_ref`, `S_dev`, `K_dev`, `K_pin` and the DB wrapping key are **always** created with `setUnlockedDeviceRequired(true)`: the Keystore refuses them while the device is locked. StrongBox is preferred with TEE fallback (§4).
+- Native no longer emits `E_DEVICE_LOCKED`. The code stays in the JS logger's closed list and in ADR-0001 §11.7 for log-code stability.
+- `PakEvent.checkDevice()` keeps its signature. `unlockedDeviceRequired` is always `true` on a supported device.
+- Still applies: the event DB is closed and its in-memory key zeroed on background or screen off (ADR-0005 §4); `isDeviceSecure` on every resume and DB open (§4.1); the hardware-backed Keystore check.
 
 ## 12. Draw snapshot hash format (PD-073 AC1)
 
@@ -319,10 +325,10 @@ Unchanged from rev 1. No recovery mechanism, no second admin device, no passphra
 
 ## 16. Consequences
 
-- **android-native-dev** (PD-078, PD-061, PD-070 verifier): the §4 keys, the §5 protocol with all four messages, the `cfg` signature, the deadlines, the device-code states, the API 24–27 guard, PIN verifiers; QR render and scan per ADR-0006; modules and codes per ADR-0001 A4. JVM tests of the protocol: honest run; photographed `P`/`W` without `e_dev`; a relay that grinds its second key cannot match the code without the commitment's `r_dev`; `W` before confirmation, from another session or after the deadline imports nothing. Measure RSA-3072 generation and the `P` scan time on the pilot phones.
+- **android-native-dev** (PD-078, PD-061, PD-070 verifier): the §4 keys, the §5 protocol with all four messages, the `cfg` signature, the deadlines, the device-code states, `setUnlockedDeviceRequired` on every §11 key, PIN verifiers; QR render and scan per ADR-0006; modules and codes per ADR-0001 A4. JVM tests of the protocol: honest run; photographed `P`/`W` without `e_dev`; a relay that grinds its second key cannot match the code without the commitment's `r_dev`; `W` before confirmation, from another session or after the deadline imports nothing. Measure RSA-3072 generation and the `P` scan time on the pilot phones.
 - **rn-dev**: PD-084/PD-085 screens follow §5.2's four steps (the design gap on PD-084 grows: the agent also shows `R`). Add the new codes to the logger's closed list (PD-020 AC11). PD-073: build the §12 snapshot in `packages/domain` with its vectors.
 - **qa-engineer**: the tests above; the PD-020 logcat scan on pairing; that rules are read-only after the first `P` or registration; that a missing screen lock yields `E_DEVICE_NOT_SECURE` on resume and DB open, and the §4.1 pilot matrix; the §8 backoff (force-stop, reboot, clock change); `pins_pending` refusals; the §10.1 sweep with the clock set back; the PD-080 assertion that no admin restore path exists.
-- **security-reviewer**: review §4–§11, especially the four-QR change (R2), the `unconfirmed` state, and the API 24–27 fallback.
+- **security-reviewer**: review §4–§11, especially the four-QR change (R2) and the `unconfirmed` state. (The API 24–27 fallback is gone since D-44, 2026-12-09.)
 - **android-native-dev, code layout (M7)**: `PakEvent` and the pairing code in package `pk.pakdraw.event`, `PakAuth` in `pk.pakdraw.auth`, `PakStore` and SQLCipher in `pk.pakdraw.store`, shared Keystore helpers in `pk.pakdraw.keys`, and the narrow interfaces the scanner may use (`ManualLookupGate`, `IssuedRefs`, and a `RefLookup` taking a validated `Ref` type, only if ADR-0005 §9's fallback is ever used) in `pk.pakdraw.refs`, which does no I/O. `pk.pakdraw.scanner` may import `pk.pakdraw.refs` and `pk.pakdraw.keys` only: never `.store`, `.event`, `.auth` or `net.zetetic.*`. Extend `ModuleBoundaryTest` and `scripts/check-scanner-file-io.js` to enforce that, and add an I/O guard so only `pk.pakdraw.store` touches `noBackupFilesDir`.
 - **Supply chain (M10, planned, not implemented)**: Gradle dependency locking for the field configuration, `gradle/verification-metadata.xml` with SHA-256 for every artifact, and a `group:artifact` allowlist check for the resolved field graph in CI. **PO**: add a backlog item for it.
 - **PO**: add the §4.1 warning text to PD-083 AC3 and PD-085, the §10.2 receipt flow to PD-075/PD-076 ("Show receipt" on the admin, scan on the agent), the 1.5 s delay to PD-084/PD-085, and the `unconfirmed` banner, promote and discard to PD-071.

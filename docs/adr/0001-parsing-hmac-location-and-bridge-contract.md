@@ -6,6 +6,8 @@
 - Amended: 2026-12-08, Amendment A2 (§9: pairing superseded by ADR-0004, no key material on the bridge, D-20 key wording, `promise.reject` rule, `hmacReference` membership oracle, `proposed` fields and `relationType`). Rows and sections touched by A2 are marked *(A2)*.
 - Amended: 2026-12-08, Amendment A3 (§10: `IdConsensus` caller contract; scanner file access and the open Tesseract datapath decision). Security review passed with follow-ups (applied).
 - Amended: 2026-12-08, Amendment A4 (§11: `PakEvent`, `PakStore`, `PakAuth` modules, `onPairing`, `PakQrView` and `PakCameraView` props, new closed-list codes, final-batch receipt). **Accepted** (2026-12-08, security-reviewed), together with ADR-0004 rev 2, ADR-0005 and ADR-0006. It replaces the §9.1 rule that native exposes no pairing methods or codes.
+- Amended: 2026-12-09, A4 clarifications (§11.9: `pins_pending` levels, first PINs, reuse-check cost, `verifyPin` results, windows, agent ≠ supervisor PIN; reuse-check budget). Signatures unchanged.
+- Amended: 2026-12-09, owner decision D-44 (every phone Android 11+, minSdk 30): §11.2 `checkDevice`, §11.7 `E_DEVICE_UNSUPPORTED` and `E_DEVICE_LOCKED` rows. Signatures and the code list unchanged.
 - Story: PD-007. Affects PD-003, PD-011…PD-020, PD-033…PD-038, PD-061, PD-071…PD-076.
 - Review: security-reviewer (required: identity data, crypto, bridge).
 
@@ -305,7 +307,7 @@ Security asked for this because frame keys and source labels are **caller-contro
 
 | Method | Returns | Notes |
 |---|---|---|
-| `checkDevice()` (sync) | `{ secure: boolean, keystore: 'strongbox'\|'tee'\|'software', unlockedDeviceRequired: boolean }` | PD-061 preconditions. No model, serial or alias |
+| `checkDevice()` (sync) | `{ secure: boolean, keystore: 'strongbox'\|'tee'\|'software', unlockedDeviceRequired: boolean }` | PD-061 preconditions. No model, serial or alias. `unlockedDeviceRequired` is always `true` since D-44 (2026-12-09, ADR-0004 §11); the field is kept for shape stability |
 | `createEvent(config, adminPin: string, supervisorPin: string)` | `Promise<{ eventId, deviceCode: 'A01', fingerprint }>` | `config = { name, eventDate: 'YYYY-MM-DD', minAge, cap, display: 'ticket'\|'ticket_name', supervisorContact: string\|null }`. Atomic: index row, event DB, keys, signed `cfg`, both PIN verifiers, or nothing (PD-083 AC4). Native shows the device-credential prompt bound to the `K_wrap` encrypt `Cipher` (ADR-0004 §4.2, L7); cancel → `E_AUTH_REQUIRED`, nothing persisted. Admin needs API 30+ and a hardware Keystore with **no** software exception (ADR-0004 §4.3, L6, D-40). `E_EVENT_EXISTS`, `E_DEVICE_NOT_SECURE`, `E_DEVICE_UNSUPPORTED`, `E_KEYSTORE_NOT_HARDWARE`, `E_AUTH_REQUIRED`, `E_PIN_FORMAT`, `E_PIN_REUSED`, `E_STORE_INVALID_VALUE` |
 | `updateEventInfo(eventId, { name, supervisorContact })` | `Promise<void>` | Admin only. Rules and the event date are not accepted here. After the lock, any rule or date change is refused with `E_RULES_LOCKED` (ADR-0004 §6, L10) |
 | `startPairing(eventId)` | `Promise<{ sessionId }>` | Admin. Opens or reuses a pairing window: an `admin` PIN window, then the device-credential gate (ADR-0004 §4.2). A window allows 3 incomplete sessions and closes on admin "Codes differ" (§5.3). `E_AUTH_REQUIRED`, `E_KEY_INVALIDATED`, `E_PAIR_LIMIT`, `E_PAIR_WRONG_MODE` |
@@ -398,7 +400,7 @@ All match `^E_[A-Z_]+$`. rn-dev adds them to the logger's closed list (PD-020 AC
 | `E_PAIR_WRONG_MODE` | `startPairing`, `joinEvent` | Wrong device mode, or the device already has an active event |
 | `E_PAIR_LIMIT` | `startPairing` | 10 devices already `active` or `pending` (PD-084 AC4) |
 | `E_DEVICE_NOT_SECURE` | every method of the three modules, key-using `PakScanner` methods | No secure lock screen, checked on resume and before every DB open (H1) |
-| `E_DEVICE_UNSUPPORTED` | `createEvent` | Admin device below API 30 (ADR-0004 §4.3, D-40) |
+| `E_DEVICE_UNSUPPORTED` | `createEvent` | Device below API 30 (ADR-0004 §4.3, D-40). Defensive only since D-44 (2026-12-09): minSdk 30 prevents installation below API 30 |
 | `E_PINS_PENDING` | `PakStore` writes, exports, privileged calls | Agent PIN or supervisor PIN not yet set after pairing (M3) |
 | `E_REF_NOT_ISSUED` | `findByRef`, `commitRegistration` | `ref` was not issued by native recently (M6) |
 | `E_LOOKUP_LOCKED` | `PakScanner.hmacReference` | Manual-lookup limit reached; only the supervisor resets it (L12) |
@@ -408,12 +410,12 @@ All match `^E_[A-Z_]+$`. rn-dev adds them to the logger's closed list (PD-020 AC
 | `E_NO_FINAL_BATCH` | `showReceipt` | No complete final batch imported for that device |
 | `E_EVENT_FINISHING` | `PakStore` writes on an agent | Final batch sent; registration is closed on this device, irreversibly (ADR-0004 §10.2, B1) |
 | `E_KEYSTORE_NOT_HARDWARE` | `createEvent`, `joinEvent` | Software-only Keystore. Admin: always refused (L6). Agent: refused unless an exception is logged |
-| `E_DEVICE_LOCKED` | any key-using method (API 24–27) | Device locked (ADR-0004 §11) |
+| `E_DEVICE_LOCKED` | *none: not emitted by native since D-44 (2026-12-09)* | Was the API 24–27 software lock guard (ADR-0004 §11, removed). Row and logger entry kept for log-code stability; the Keystore's `setUnlockedDeviceRequired` now enforces this |
 | `E_AUTH_REQUIRED` | privileged methods, `startPairing` | No PIN window, or the device-credential prompt was cancelled or failed |
 | `E_KEY_INVALIDATED` | `startPairing`, `PakStore` open | A Keystore key of the event was permanently invalidated (screen lock removed, ADR-0004 §4.1). For `K_wrap`: no more pairing. For the DB wrapping key: the event's data on this phone is lost |
 | `E_PIN_FORMAT` | `createEvent`, `setPin` | Not 4–6 ASCII digits |
-| `E_PIN_REUSED` | `createEvent`, `setPin` | Supervisor PIN equals the admin PIN |
-| `E_PIN_LOCKED` | `verifyPin` (as `locked: true`), privileged methods | Backoff in force |
+| `E_PIN_REUSED` | `createEvent`, `setPin` | The new PIN equals a PIN it must differ from (supervisor ≠ admin; agent ≠ admin on A01; agent ≠ supervisor everywhere, §11.9 item 7) |
+| `E_PIN_LOCKED` | `verifyPin` (as `locked: true`), privileged methods, `setPin` (that role's reuse-check budget has a wait in force, §11.9 item 3) | Backoff in force |
 | `E_EVENT_EXISTS` | `createEvent` | An active event already exists (PD-082 AC4) |
 | `E_EVENT_NOT_FOUND` | any method with `eventId` | Unknown or purged event |
 | `E_RULES_LOCKED` | `updateEventInfo` | Rules are locked (D-37) |
@@ -428,3 +430,18 @@ The existing `E_INVALID_ARGUMENT`, `E_KEYSTORE`, `E_INTERNAL`, `E_CAMERA_PERMISS
 - **rn-dev**: the five Flow specs exactly as above (reviewed by lead-dev); logger codes; screens use only these results.
 - **qa-engineer**: spec-shape test (no method or prop outside §11.2–§11.5); the closed-code test extended; PD-020 log scans on creation, pairing and PIN flows.
 - **security-reviewer**: sign off §11.6 (PINs JS → native) and §11.7.
+
+### 11.9 Clarifications (2026-12-09, lead-dev review of PD-070 step 4)
+
+These notes make §11.1 and §11.4 precise. The method signatures stay the same. ADR-0004 §8 carries the matching PIN rules.
+
+1. **Two levels of `pins_pending`.** The state gate (`PakAuth.verifyPin`, native `requireWindow`) needs the PINs for the device mode: agent + supervisor on an agent device, admin + supervisor on A01. **Registration-path** `PakStore` writes (`commitRegistration`, `recordRefusal`, manual-lookup counting, `resetManualLookup`) also need A01's agent PIN on the admin device (D-33). **Admin-only** privileged writes added later (import, merge, closure, snapshot, draw, hand-over, `promoteDevice`, `discardDevice`, `revokeDevice`) use the **state gate plus the required window**. They do not need A01's agent PIN, because an admin who never registers on A01 must still be able to import and close.
+2. **First PINs.** The first admin and supervisor PINs on A01 are set only by `createEvent`, through the native `setInitialAdminPins`, which is not on the bridge. `setPin('admin')` from JS only changes an existing admin PIN, and only under an `admin` window. Without an admin PIN it rejects with `E_AUTH_REQUIRED`, and nothing resets the admin PIN (M3). On an agent device, the first agent and supervisor PINs are set without a window during the in-person `pins_pending` step (D-37). **On A01 the first agent PIN needs an `admin` or `supervisor` window.** Without one, anyone holding the unlocked A01 could set it and register on the authoritative device.
+3. **`E_PIN_REUSED` is not a free oracle.** Each role X has a separate, persisted **reuse-check budget** in `auth_pin`, distinct from X's login failure count. Every `setPin` comparison against X's verifier, match or not, is charged to that budget **before** it is made. The budget follows the §8 login backoff schedule of ADR-0004 (same waits, `elapsedRealtime`, re-armed after reboot) but never locks permanently. While it has a wait in force, a `setPin` that needs a comparison against X rejects with `E_PIN_LOCKED` and compares nothing. X's own successful `verifyPin` resets the budget. PIN changes never read or write any login counter, so a reuse check can neither lock a role out of login nor clear its failures. The budget is crypto-shredded with the event. A permanently locked agent PIN is not compared. *(2026-12-09: replaces this item's first wording, under which each comparison counted as a failed login guess against X.)*
+   - *Accepted residual risk (2026-12-09, security review of PD-070).* The login count and the reuse-check budget are independent, so an attacker holding an unlocked phone can spend both against one role in parallel. Once both are saturated on the 1 h step, that is about **2 guesses per hour** against that role instead of about 1. This is accepted as within D-39's residual risk (ADR-0004 §8): the screen lock and the hardware Keystore remain the controls, and the PIN is not a cryptographic boundary.
+   - *Usability.* Legitimate PIN changes are charged too. On A01, each admin PIN change compares against the supervisor and, once it is set, the A01 agent PIN, so it charges both of those budgets. After 5 changes with no successful `verifyPin` by those roles in between, the 5th charge has armed the 30 s step, and the next change is refused with `E_PIN_LOCKED` for the backoff wait (30 s, then 1 min, 5 min…). The same applies to any role whose changes compare against others. The UI must say that PIN changes are paused and must offer a retry. `setPin` resolves `Promise<void>` and its rejection carries only the code (§9.3), so it gives **no** `retryAfterSec`. The UI shows a generic "try again in a few minutes" until the contract carries a wait. Adding a `retryAfterSec` to `setPin` is a signature change and needs a new amendment.
+4. **Pessimistic counting.** `verifyPin` writes the failure before it compares. A success then writes the cleared count and opens the window. If the process is killed between the two writes, the guess stays counted even when it was right. This is accepted.
+5. **`verifyPin` results.** `locked: true, retryAfterSec: 0` means the agent PIN is locked until a `supervisor` window sets a new one (PD-091 AC2). Admin and supervisor PINs never return it. A malformed PIN (not 4–6 ASCII digits) is counted as a wrong guess and resolves `ok: false`; it does not reject with `E_PIN_FORMAT`. A role that has no PIN yet on that device rejects with `E_PINS_PENDING`.
+6. **Windows.** At most one window is open per process. A new successful `verifyPin` replaces the open one, whatever its role or event. `lockSession` and app background close windows **before** anything else, including the event-id check, so `lockSession` with a bad id still closes them.
+7. **Agent PIN ≠ supervisor PIN on every device** (`E_PIN_REUSED`, charged as in item 3). The supervisor PIN gates the safeguards against a lone agent: reset of the agent PIN, the lookup lock, abandon and finish. If the two PINs could be equal, PD-070's "one agent alone cannot…" would mean nothing. The `E_PIN_REUSED` row of §11.7 now reads: "the new PIN equals a PIN it must differ from (supervisor ≠ admin; agent ≠ admin on A01; agent ≠ supervisor everywhere)". *Implementation is a follow-up to PD-070.*
+8. **Audit reasons** for the PIN rows are `locked_agent_pin` and `reset_agent_pin` (ADR-0005 §6). They hold the role and the count, never a value.

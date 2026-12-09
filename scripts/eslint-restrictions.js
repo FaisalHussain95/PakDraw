@@ -63,7 +63,25 @@ const errorSyntax = [
   ":matches(ClassDeclaration, ClassExpression)[superClass.name=/Error$/] MethodDefinition[kind='constructor'] CallExpression[callee.type='Super'][arguments.length>0]:not([arguments.0.type='Literal'])",
 ].map(selector => ({ selector, message: ERROR_MESSAGE }));
 
+const ALERT_MESSAGE =
+  'Alert opens a window without FLAG_SECURE (PD-025). Use an RN Modal, which inherits FLAG_SECURE from MainActivity.';
+
+/**
+ * PD-025: react-native `Alert` reached without a named import:
+ * `require('react-native').Alert`, `RN.Alert` / `RN['Alert']` on a namespace
+ * import, `const { Alert } = require('react-native')`. Any `.Alert` member in
+ * app code is refused (the named import is no-restricted-imports).
+ */
+const alertSyntax = [
+  "MemberExpression[computed=false][property.name='Alert']",
+  "MemberExpression[computed=true][property.value='Alert']",
+  "ObjectPattern > Property[key.name='Alert']",
+  "ObjectPattern > Property[key.value='Alert']",
+].map(selector => ({ selector, message: ALERT_MESSAGE }));
+
 module.exports = {
+  ALERT_MESSAGE,
+  alertSyntax,
   NETWORK_APIS,
   networkGlobals,
   consoleGlobals,
