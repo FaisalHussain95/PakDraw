@@ -2,7 +2,6 @@ package pk.pakdraw.store
 
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
@@ -18,8 +17,8 @@ import javax.crypto.spec.GCMParameterSpec
  * The per-event DB key and its Keystore wrapping key `pd.<eventId>.db` (ADR-0005 §4).
  *
  * - DB key: 32 bytes from [SecureRandom], held only in a `ByteArray` that the caller zeroes.
- * - Wrapping key: Keystore AES-256-GCM, non-exportable, `setUnlockedDeviceRequired(true)` on
- *   API 28+, StrongBox when the device has it (TEE otherwise), no user-authentication
+ * - Wrapping key: Keystore AES-256-GCM, non-exportable, `setUnlockedDeviceRequired(true)`
+ *   (always since minSdk 30, D-44), StrongBox when the device has it (TEE otherwise), no user-authentication
  *   requirement (registration must not prompt).
  * - Blob (`dbkey.bin`): `version(1) ‖ iv(12) ‖ ciphertext+tag(48)`, AAD binds the event id.
  *
@@ -105,9 +104,7 @@ internal class DbKeyWrapper(private val context: Context) {
   /** Keystore level of `pd.<eventId>.db` is not reported here: PakEvent.checkDevice owns it. */
   private fun generateWrappingKey(alias: String): SecretKey {
     if (keyStore().containsAlias(alias)) fail(StoreCode.E_KEYSTORE)
-    val strongBox =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
-            context.packageManager.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)
+    val strongBox = context.packageManager.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)
     if (strongBox) {
       try {
         return generate(alias, strongBox = true)
@@ -127,10 +124,8 @@ internal class DbKeyWrapper(private val context: Context) {
             .setKeySize(256)
             .setRandomizedEncryptionRequired(true)
             .setUserAuthenticationRequired(false)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-      spec.setUnlockedDeviceRequired(true)
-      if (strongBox) spec.setIsStrongBoxBacked(true)
-    }
+            .setUnlockedDeviceRequired(true) // minSdk 30 (D-44): always
+    if (strongBox) spec.setIsStrongBoxBacked(true)
     val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
     generator.init(spec.build())
     return generator.generateKey()

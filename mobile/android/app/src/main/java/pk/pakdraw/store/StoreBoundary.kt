@@ -1,16 +1,25 @@
 package pk.pakdraw.store
 
 import java.util.concurrent.Executor
+import pk.pakdraw.auth.AuthException
 
 /**
- * ADR-0001 §9.3 for PakStore: nothing throws out of a method body, and a rejection carries a
+ * ADR-0001 §9.3 for PakStore and PakAuth: nothing throws out of a method body, and a rejection carries a
  * closed code with the code itself as the fixed message. No Throwable, no exception text.
  * Pure (no React Native types), so it is JVM-tested.
  */
 internal object StoreBoundary {
 
-  /** The code a failure maps to: a [StoreException]'s own code, else E_INTERNAL. */
-  fun codeOf(t: Throwable): String = (t as? StoreException)?.code?.name ?: StoreCode.E_INTERNAL.name
+  /**
+   * The code a failure maps to: a [StoreException]'s or [AuthException]'s own closed code, else
+   * E_INTERNAL. PakAuth's module uses this boundary too (same executor, same rules).
+   */
+  fun codeOf(t: Throwable): String =
+      when (t) {
+        is StoreException -> t.code.name
+        is AuthException -> t.code.name
+        else -> StoreCode.E_INTERNAL.name
+      }
 
   /**
    * Runs [parse] synchronously (argument conversion on the JS thread), then [op] on

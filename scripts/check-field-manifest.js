@@ -25,6 +25,11 @@
  *   FIELD-NO-MLKIT-DOWNLOAD no <meta-data com.google.mlkit.vision.DEPENDENCIES>
  *                         (asks Play Services to download ML Kit models at
  *                         install; review H2, ADR-0006 §5)
+ *   FIELD-NO-PROFILEINSTALLER no androidx.profileinstaller initializer
+ *                         <meta-data> and no ProfileInstallReceiver: the
+ *                         installer writes files/profileInstalled outside the
+ *                         PakStore directory at runtime (PD-070 review, point 9;
+ *                         removed with tools:node="remove" in the app manifest)
  */
 'use strict';
 
@@ -54,11 +59,7 @@ const FIELD_COMPONENTS = new Map([
   ['pk.pakdraw.app.MainActivity', 'our single activity'],
   [
     'androidx.startup.InitializationProvider',
-    'androidx.startup (lifecycle, emoji2, profileinstaller initializers)',
-  ],
-  [
-    'androidx.profileinstaller.ProfileInstallReceiver',
-    'ART baseline profile install, no network',
+    'androidx.startup (lifecycle, emoji2 initializers; profileinstaller removed)',
   ],
   // Bundled ML Kit (ADR-0006 §5). Telemetry components kept by owner decision
   // D-41 (ML Kit terms); inert without INTERNET.
@@ -79,6 +80,12 @@ const FIELD_COMPONENTS = new Map([
     'ML Kit telemetry, kept by owner decision D-41',
   ],
 ]);
+
+/** androidx.profileinstaller entries that must be removed (PD-070 point 9). */
+const PROFILE_INSTALLER_INITIALIZER =
+  'androidx.profileinstaller.ProfileInstallerInitializer';
+const PROFILE_INSTALL_RECEIVER =
+  'androidx.profileinstaller.ProfileInstallReceiver';
 
 // activity-alias before activity: the regex alternation takes the first match.
 const COMPONENT_TAGS = [
@@ -206,7 +213,12 @@ function checkFieldManifest(manifestXml, options = {}) {
   }
 
   for (const { tag, name } of declaredComponents(xml)) {
-    if (!FIELD_COMPONENTS.has(name)) {
+    if (name === PROFILE_INSTALL_RECEIVER) {
+      violations.push({
+        rule: 'FIELD-NO-PROFILEINSTALLER',
+        detail: `<${tag}> ${name} is declared`,
+      });
+    } else if (!FIELD_COMPONENTS.has(name)) {
       violations.push({
         rule: 'FIELD-COMPONENTS',
         detail: `<${tag}> ${name} is not in the field allowlist`,
@@ -216,6 +228,12 @@ function checkFieldManifest(manifestXml, options = {}) {
   const metaRe = /<meta-data\b[^>]*>/g;
   let meta;
   while ((meta = metaRe.exec(xml)) !== null) {
+    if (attr(meta[0], 'name') === PROFILE_INSTALLER_INITIALIZER) {
+      violations.push({
+        rule: 'FIELD-NO-PROFILEINSTALLER',
+        detail: `meta-data ${PROFILE_INSTALLER_INITIALIZER} is declared`,
+      });
+    }
     if (attr(meta[0], 'name') === 'com.google.mlkit.vision.DEPENDENCIES') {
       violations.push({
         rule: 'FIELD-NO-MLKIT-DOWNLOAD',

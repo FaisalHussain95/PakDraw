@@ -1,13 +1,17 @@
 package pk.pakdraw.store
 
+import pk.pakdraw.auth.PinRecord
+import pk.pakdraw.auth.PinRole
+
 /**
  * SQL schema of the device index and of each event DB (ADR-0005 §4–§7), with `CHECK`
  * constraints mirroring [StoreValidation] (defence in depth). Pure: no I/O.
  *
- * Step 3 of admin mode creates only: `event`, `registration`, `refusal`, `op_log` (JS-visible
+ * Version 1 (admin-mode step 3) creates `event`, `registration`, `refusal`, `op_log` (JS-visible
  * through typed methods, ADR-0005 §5) and the native-only `audit`, `lookup_limit` and
- * `store_meta`. Pairing and exchange tables (`keys_meta`, `device_registry`, `auth_pin`,
- * `final_batch`) arrive with their stories as new [EVENT_MIGRATIONS] entries; nothing here
+ * `store_meta`; version 2 (step 4, PakAuth) adds the native-only `auth_pin`. Pairing and
+ * exchange tables (`keys_meta`, `device_registry`, `final_batch`) arrive with their stories as
+ * new [EVENT_MIGRATIONS] entries; nothing here
  * depends on their absence. There is no column for an ID number, name, full date of birth,
  * address, MRZ line, image or OCR text (ADR-0005 §7). Relation and gender are not stored
  * either (security review M1: outside the at-rest allowlist, gender is a quasi-identifier);
@@ -91,7 +95,7 @@ internal object StoreSchema {
           // Native-only (ADR-0005 §6): no PakStore read method returns rows of these.
           """CREATE TABLE audit (
             id INTEGER PRIMARY KEY,
-            reason_code TEXT NOT NULL CHECK (reason_code IN (${inList(StoreValidation.AUDIT_REASONS)})),
+            reason_code TEXT NOT NULL CHECK (reason_code IN (${inList(StoreValidation.AUDIT_REASONS_V1)})),
             role TEXT CHECK (role IS NULL OR role IN (${inList(StoreValidation.AUDIT_ROLES)})),
             device_code TEXT NOT NULL CHECK (device_code IN ($DEVICE)),
             count INTEGER CHECK (count IS NULL OR (typeof(count) = 'integer' AND count >= 0)),
@@ -110,13 +114,50 @@ internal object StoreSchema {
           ) WITHOUT ROWID""",
       )
 
+  /**
+   * Schema version 2 (PD-070, admin-mode step 4): the native-only `auth_pin` table (ADR-0005
+   * §6, ADR-0004 §8) and the `audit` table rebuilt with the PIN reasons. `auth_pin` holds, per
+   * role, the random salt, the Keystore-bound verifier and the persisted login and reuse-check
+   * budgets (ADR-0001 §11.9 item 3): never
+   * the PIN, and no PakStore method reads it. It lives in the event DB, so crypto-shredding the
+   * event erases it with everything else.
+   */
+  private val V2: List<String> =
+      listOf(
+          """CREATE TABLE auth_pin (
+            role TEXT PRIMARY KEY NOT NULL CHECK (role IN (${inList(PinRole.entries.map { it.wire })})),
+            salt BLOB NOT NULL CHECK (typeof(salt) = 'blob' AND length(salt) = ${PinRecord.SALT_BYTES}),
+            verifier BLOB NOT NULL
+              CHECK (typeof(verifier) = 'blob' AND length(verifier) = ${PinRecord.VERIFIER_BYTES}),
+            failures INTEGER NOT NULL CHECK (typeof(failures) = 'integer' AND failures >= 0),
+            last_failure_elapsed INTEGER NOT NULL CHECK (typeof(last_failure_elapsed) = 'integer'),
+            last_failure_boot INTEGER NOT NULL CHECK (typeof(last_failure_boot) = 'integer'),
+            reuse_checks INTEGER NOT NULL CHECK (typeof(reuse_checks) = 'integer' AND reuse_checks >= 0),
+            reuse_last_elapsed INTEGER NOT NULL CHECK (typeof(reuse_last_elapsed) = 'integer'),
+            reuse_last_boot INTEGER NOT NULL CHECK (typeof(reuse_last_boot) = 'integer')
+          ) WITHOUT ROWID""",
+          // Rebuild `audit` with the extended CHECK list (SQLite cannot alter a CHECK).
+          "ALTER TABLE audit RENAME TO audit_old",
+          """CREATE TABLE audit (
+            id INTEGER PRIMARY KEY,
+            reason_code TEXT NOT NULL CHECK (reason_code IN (${inList(StoreValidation.AUDIT_REASONS)})),
+            role TEXT CHECK (role IS NULL OR role IN (${inList(StoreValidation.AUDIT_ROLES)})),
+            device_code TEXT NOT NULL CHECK (device_code IN ($DEVICE)),
+            count INTEGER CHECK (count IS NULL OR (typeof(count) = 'integer' AND count >= 0)),
+            at INTEGER NOT NULL CHECK (typeof(at) = 'integer')
+          )""",
+          "INSERT INTO audit (id, reason_code, role, device_code, count, at) " +
+              "SELECT id, reason_code, role, device_code, count, at FROM audit_old",
+          "DROP TABLE audit_old",
+      )
+
   /** Ordered migrations; index i brings `user_version` from i to i + 1. */
-  val EVENT_MIGRATIONS: List<List<String>> = listOf(V1)
+  val EVENT_MIGRATIONS: List<List<String>> = listOf(V1, V2)
 
   val EVENT_VERSION: Int
     get() = EVENT_MIGRATIONS.size
 
   /** Tables a freshly created event DB must have, exactly (schema allowlist, ADR-0005 §7). */
   val EVENT_TABLES =
-      setOf("event", "op_log", "registration", "refusal", "audit", "lookup_limit", "store_meta")
+      setOf("event", "op_log", "registration", "refusal", "audit", "lookup_limit", "store_meta", "auth_pin")
 }

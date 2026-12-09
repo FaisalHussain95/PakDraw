@@ -38,5 +38,27 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent-filter>
       </activity>
+
+      <!--
+        PD-070 review (point 9): androidx.profileinstaller writes
+        files/profileInstalled outside the PakStore directory a few seconds
+        after the first frame ("no files outside the store", ADR-0005 §4 L5).
+        Its startup initializer and its receiver are removed in every variant;
+        scripts/check-field-manifest.js fails if either comes back
+        (FIELD-NO-PROFILEINSTALLER). Cost: no ART baseline profile install
+        outside Play (slower first launches until ART profiles the app itself).
+      -->
+      <provider
+        android:name="androidx.startup.InitializationProvider"
+        android:authorities="${applicationId}.androidx-startup"
+        android:exported="false"
+        tools:node="merge">
+        <meta-data
+          android:name="androidx.profileinstaller.ProfileInstallerInitializer"
+          tools:node="remove" />
+      </provider>
+      <receiver
+        android:name="androidx.profileinstaller.ProfileInstallReceiver"
+        tools:node="remove" />
     </application>
 </manifest>

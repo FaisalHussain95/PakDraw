@@ -8,6 +8,8 @@
  *   including `globalThis.console` and aliases; the single exception is the
  *   logger sink mobile/src/log/consoleSink.js. Error messages in app and
  *   domain code must be literals.
+ * - PD-025: no react-native `Alert` in app code (its window is not
+ *   FLAG_SECURE); use an RN Modal.
  * `packages/domain/.eslintrc.js` adds stricter import bans (PD-002 AC2).
  * Rule lists are shared from scripts/eslint-restrictions.js because ESLint
  * replaces (does not merge) options between configs.
@@ -19,6 +21,8 @@ const {
   consoleProperties,
   consoleSyntax,
   errorSyntax,
+  alertSyntax,
+  ALERT_MESSAGE,
 } = require('./scripts/eslint-restrictions');
 
 /** PD-020: code whose Error messages must be literals. */
@@ -55,9 +59,43 @@ module.exports = {
   },
   overrides: [
     {
+      // PD-025 (PD-070 review, Alert): RN `Alert` opens a separate system
+      // dialog window that does not carry FLAG_SECURE, so it can be captured.
+      // Use an RN `Modal` (it copies FLAG_SECURE from MainActivity's window).
+      files: ['mobile/src/**/*.{js,jsx}', 'mobile/index.js', 'mobile/App.jsx'],
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          {
+            paths: [
+              {
+                name: 'react-native',
+                importNames: ['Alert'],
+                message: ALERT_MESSAGE,
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
       files: APP_AND_DOMAIN,
       rules: {
         'no-restricted-syntax': ['error', ...consoleSyntax, ...errorSyntax],
+      },
+    },
+    {
+      // PD-025: Alert also through require(), a namespace import or
+      // destructuring (alertSyntax). Repeats the PD-020 lists because ESLint
+      // replaces rule options between overrides.
+      files: ['mobile/src/**/*.{js,jsx}', 'mobile/index.js', 'mobile/App.jsx'],
+      rules: {
+        'no-restricted-syntax': [
+          'error',
+          ...consoleSyntax,
+          ...errorSyntax,
+          ...alertSyntax,
+        ],
       },
     },
     {
@@ -67,7 +105,7 @@ module.exports = {
       rules: {
         'no-console': 'off',
         'no-restricted-globals': ['error', ...networkGlobals],
-        'no-restricted-syntax': ['error', ...errorSyntax],
+        'no-restricted-syntax': ['error', ...errorSyntax, ...alertSyntax],
       },
     },
     {

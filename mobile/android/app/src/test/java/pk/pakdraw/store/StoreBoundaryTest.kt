@@ -116,16 +116,26 @@ class StoreBoundaryTest {
     }
   }
 
+  /** L5: every code PakStore or PakAuth can reject with is in the JS logger's closed list. */
+  @Test
+  fun everyNativeCodeIsInTheLoggerClosedList() {
+    val logger = File(System.getProperty("pakdraw.repoRoot")!!, "packages/domain/src/logger.js").readText()
+    val list = logger.substringAfter("const ERROR_CODES = Object.freeze([").substringBefore("]);")
+    val js = Regex("'(E_[A-Z_]+)'").findAll(list).map { it.groupValues[1] }.toSet()
+    val native = StoreCode.values().map { it.name } + pk.pakdraw.auth.AuthCode.values().map { it.name }
+    assertEquals(emptyList<String>(), native.filterNot { it in js })
+  }
+
   /** §9.3 review rule: promise.reject only with (code, code), never a Throwable or text. */
   @Test
   fun moduleRejectsOnlyWithTheCodeAsMessage() {
     val root = System.getProperty("pakdraw.repoRoot")!!
-    val dir = File(root, "mobile/android/app/src/main/java/pk/pakdraw/store")
+    val dirs = listOf("store", "auth").map { File(root, "mobile/android/app/src/main/java/pk/pakdraw/$it") }
     val calls =
-        dir.listFiles()!!
+        dirs.flatMap { it.listFiles()!!.toList() }
             .filter { it.name.endsWith(".kt") }
             .flatMap { f -> Regex("\\.reject\\(([^)]*)\\)").findAll(f.readText()).map { it.groupValues[1] }.toList() }
-    assertTrue("PakStoreModule rejects somewhere", calls.isNotEmpty())
+    assertTrue("PakStoreModule and PakAuthModule reject somewhere", calls.size >= 12)
     for (args in calls) assertEquals("reject($args)", "code, code", args.trim())
   }
 }

@@ -412,9 +412,24 @@ describe('toErrorCode', () => {
         'E_OCR_FAILED',
         'E_INTERNAL',
         'E_UNKNOWN',
+        'E_PIN_FORMAT',
+        'E_PIN_REUSED',
+        'E_PIN_LOCKED',
+        'E_AUTH_REQUIRED',
+        'E_PINS_PENDING',
+        'E_DEVICE_NOT_SECURE',
+        'E_DEVICE_LOCKED',
+        'E_EVENT_NOT_FOUND',
+        'E_KEY_INVALIDATED',
+        'E_STORE_UNAVAILABLE',
+        'E_STORE_INVALID_VALUE',
+        'E_STORE_DUPLICATE',
+        'E_REF_NOT_ISSUED',
+        'E_LOOKUP_LOCKED',
+        'E_EVENT_EXISTS',
       ]),
     );
-    expect(ERROR_CODES).toHaveLength(12);
+    expect(ERROR_CODES).toHaveLength(27);
     expect(Object.isFrozen(ERROR_CODES)).toBe(true);
     for (const code of ERROR_CODES) {
       expect(toErrorCode({ code })).toBe(code);

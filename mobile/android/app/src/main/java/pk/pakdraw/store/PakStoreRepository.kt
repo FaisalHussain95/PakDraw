@@ -7,6 +7,12 @@ import java.util.Calendar
 import java.util.TimeZone
 import android.database.sqlite.SQLiteConstraintException
 import net.zetetic.database.sqlcipher.SQLiteDatabase
+import pk.pakdraw.auth.DeviceMode
+import pk.pakdraw.auth.PinAudit
+import pk.pakdraw.auth.PinEvent
+import pk.pakdraw.auth.PinPolicy
+import pk.pakdraw.auth.PinRecord
+import pk.pakdraw.auth.PinRole
 import pk.pakdraw.refs.IssuedRefs
 import pk.pakdraw.refs.ManualLookupGate
 import pk.pakdraw.refs.Ref
@@ -44,12 +50,15 @@ internal constructor(
       val rulesLocked: Boolean,
       val supervisorContact: String?,
       val fingerprint: String?,
-      val pinsSet: StoreAuthorization.PinsSet,
+      val pinsSet: PinsSet,
   ) {
     /** D-36: expired cards are always refused; not a setting. */
     val expiredCards: String
       get() = "refuse"
   }
+
+  /** Which PINs exist for the event (A4 §11.3 `pinsSet`). Booleans only, never a verifier. */
+  data class PinsSet(val admin: Boolean, val agent: Boolean, val supervisor: Boolean)
 
   data class EventSummary(val eventId: String, val state: String, val name: String?, val eventDate: String?)
 
@@ -117,7 +126,9 @@ internal constructor(
               rulesLocked = c.getInt(5) == 1,
               supervisorContact = if (c.isNull(6)) null else c.getString(6),
               fingerprint = if (c.isNull(7)) null else c.getString(7),
-              pinsSet = auth.pinsSet(row.eventId),
+              pinsSet = pinRoles(db).let { set ->
+                PinsSet(PinRole.ADMIN in set, PinRole.AGENT in set, PinRole.SUPERVISOR in set)
+              },
           )
         }
   }
@@ -136,7 +147,7 @@ internal constructor(
                       .rawQuery("SELECT name, event_day FROM event WHERE id = 1", null as Array<String>?)
                       .use { c -> if (c.moveToFirst()) c.getString(0) to EpochDays.toIso(c.getLong(1)) else null }
                 } catch (e: StoreException) {
-                  if (e.code == StoreCode.E_DEVICE_NOT_SECURE || e.code == StoreCode.E_DEVICE_LOCKED) throw e
+                  if (e.code == StoreCode.E_DEVICE_NOT_SECURE) throw e
                   null
                 }
             EventSummary(row.eventId, row.state, info?.first, info?.second)
@@ -315,6 +326,80 @@ internal constructor(
       }
       db.setTransactionSuccessful()
       return ManualLookupGate.Decision.ALLOWED
+    } finally {
+      db.endTransaction()
+    }
+  }
+
+  // ---------------------------------------------------------------- PIN rows (PakAuth's PinStore)
+
+  /**
+   * PakAuth's view of an event: screen-lock guard (H1), id against the device index, and the
+   * event DB opened (so a missing or invalidated DB key fails here, before any PIN work).
+   * Closed events stay verifiable (history), only active ones writable.
+   */
+  internal fun pinEvent(eventId: String?): PinEvent {
+    security.requireUsable()
+    val row = requireEvent(eventId)
+    openEvent(row.eventId)
+    val mode = DeviceMode.parse(row.mode) ?: fail(StoreCode.E_STORE_UNAVAILABLE)
+    return PinEvent(row.eventId, mode, row.state == "active")
+  }
+
+  internal fun readPins(eventId: String): Map<PinRole, PinRecord> {
+    security.requireUsable()
+    val row = requireEvent(eventId)
+    return openEvent(row.eventId)
+        .rawQuery(
+            "SELECT role, salt, verifier, failures, last_failure_elapsed, last_failure_boot, " +
+                "reuse_checks, reuse_last_elapsed, reuse_last_boot FROM auth_pin",
+            null as Array<String>?,
+        )
+        .use { c ->
+          val out = LinkedHashMap<PinRole, PinRecord>()
+          while (c.moveToNext()) {
+            val role = PinRole.parse(c.getString(0)) ?: fail(StoreCode.E_STORE_UNAVAILABLE)
+            out[role] =
+                PinRecord(c.getBlob(1), c.getBlob(2), c.getInt(3), c.getLong(4), c.getInt(5), c.getInt(6), c.getLong(7), c.getInt(8))
+          }
+          out
+        }
+  }
+
+  /** Upserts PIN rows and the optional audit entry in one transaction. */
+  internal fun writePins(eventId: String, records: Map<PinRole, PinRecord>, audit: Pair<PinAudit, PinRole>?) {
+    security.requireUsable()
+    val row = requireEvent(eventId)
+    val db = openEvent(row.eventId)
+    db.beginTransaction()
+    try {
+      for ((role, rec) in records) {
+        if (rec.salt.size != PinRecord.SALT_BYTES || rec.verifier.size != PinRecord.VERIFIER_BYTES || rec.failures < 0 ||
+            rec.reuseChecks < 0) {
+          fail(StoreCode.E_STORE_INVALID_VALUE)
+        }
+        db.compileStatement(
+                "INSERT OR REPLACE INTO auth_pin (role, salt, verifier, failures, last_failure_elapsed, last_failure_boot, " +
+                    "reuse_checks, reuse_last_elapsed, reuse_last_boot) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            )
+            .use { st ->
+              st.bindString(1, role.wire)
+              st.bindBlob(2, rec.salt)
+              st.bindBlob(3, rec.verifier)
+              st.bindLong(4, rec.failures.toLong())
+              st.bindLong(5, rec.lastFailureElapsedMs)
+              st.bindLong(6, rec.lastFailureBoot.toLong())
+              st.bindLong(7, rec.reuseChecks.toLong())
+              st.bindLong(8, rec.lastReuseElapsedMs)
+              st.bindLong(9, rec.lastReuseBoot.toLong())
+              st.executeInsert()
+            }
+      }
+      if (audit != null) {
+        val count = records[audit.second]?.failures?.toLong()
+        audit(db, audit.first.reason, audit.second.wire, row.deviceCode, count)
+      }
+      db.setTransactionSuccessful()
     } finally {
       db.endTransaction()
     }
@@ -567,14 +652,28 @@ internal constructor(
 
   /**
    * Writes need an `active` event (a closed event is read-only history, PD-082 AC4; A4 has no
-   * dedicated code, so E_INVALID_ARGUMENT) and no pending PINs (M3).
+   * dedicated code, so E_INVALID_ARGUMENT) and no pending PINs (M3, PD-070 AC9), read from the
+   * event's own `auth_pin` rows. Every write today is on the registration path, so the gate is
+   * [PinPolicy.requiredForRegistration]: agent + supervisor, plus the admin PIN and A01's agent
+   * PIN on the admin device. Checked before anything is written.
    */
   private fun requireWritableEvent(eventId: String?): IndexRow {
     val row = requireEvent(eventId)
     if (row.state != "active") fail(StoreCode.E_INVALID_ARGUMENT)
-    if (auth.pinsPending(row.eventId)) fail(StoreCode.E_PINS_PENDING)
+    val mode = DeviceMode.parse(row.mode) ?: fail(StoreCode.E_STORE_UNAVAILABLE)
+    if (!pinRoles(openEvent(row.eventId)).containsAll(PinPolicy.requiredForRegistration(mode))) {
+      fail(StoreCode.E_PINS_PENDING)
+    }
     return row
   }
+
+  /** Roles with a PIN row. Role names only: salts and verifiers are not read here. */
+  private fun pinRoles(db: SQLiteDatabase): Set<PinRole> =
+      db.rawQuery("SELECT role FROM auth_pin", null as Array<String>?).use { c ->
+        val out = HashSet<PinRole>()
+        while (c.moveToNext()) out.add(PinRole.parse(c.getString(0)) ?: fail(StoreCode.E_STORE_UNAVAILABLE))
+        out
+      }
 
   /** Unwraps the DB key and opens the event DB. The screen-lock guard runs before every open (H1). */
   private fun openEvent(eventId: String, allowIncomplete: Boolean = false): SQLiteDatabase {
@@ -603,7 +702,8 @@ internal constructor(
     return db
   }
 
-  private fun migrate(db: SQLiteDatabase) {
+  /** All pending migrations in one transaction: a failure leaves the DB at its old version. */
+  internal fun migrate(db: SQLiteDatabase) {
     val current = db.version
     if (current == StoreSchema.EVENT_VERSION) return
     if (current > StoreSchema.EVENT_VERSION) fail(StoreCode.E_STORE_UNAVAILABLE)
@@ -745,7 +845,7 @@ internal constructor(
   }
 }
 
-/** Epoch day ↔ `YYYY-MM-DD` without java.time (minSdk 24, no desugaring). Pure. */
+/** Epoch day ↔ `YYYY-MM-DD`, pure arithmetic (written for minSdk 24; kept at minSdk 30). Pure. */
 internal object EpochDays {
   fun toIso(epochDay: Long): String {
     // Howard Hinnant's civil_from_days.

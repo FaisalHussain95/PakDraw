@@ -7,7 +7,6 @@ package pk.pakdraw.store
 enum class StoreCode {
   E_INVALID_ARGUMENT,
   E_DEVICE_NOT_SECURE,
-  E_DEVICE_LOCKED,
   E_EVENT_NOT_FOUND,
   E_EVENT_EXISTS,
   E_STORE_INVALID_VALUE,
