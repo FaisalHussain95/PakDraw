@@ -5,6 +5,7 @@ import { ltrRow, useLang } from '../../i18n/LangContext';
 import Button from '../../ui/Button';
 import Icon from '../../ui/Icon';
 import Ltr from '../../ui/Ltr';
+import Tpl from '../../ui/Tpl';
 import NumericKeypad from '../../ui/NumericKeypad';
 import ScreenFrame from '../../ui/ScreenFrame';
 import Txt from '../../ui/Txt';
@@ -12,10 +13,13 @@ import { colors } from '../../ui/theme';
 
 /**
  * Screen 9 — Manual entry (PD-038). In-app keypad, `#####-#######-#` mask,
- * "Check number" enabled at 13 digits. The 3rd lookup locks the screen until
- * the supervisor unlocks (rate limit, ADR-0001 A2: `hmacReference` is a
- * membership oracle). A failed lookup never opens Confirm: the screen stays,
- * with "Not checked, try again or scan the card" (security review F2).
+ * "Check number" enabled at 13 digits. The lookup limit is persisted and
+ * enforced natively (ADR-0001 A4 §11.3, L12; 3 per 60 min, OQ-39):
+ * `locked` and `remaining` come from PakStore.getManualLookupState. Locked
+ * until the supervisor resets it (`hmacReference` is a membership oracle).
+ * A failed lookup never opens Confirm: the screen stays, with "Not checked,
+ * try again or scan the card" (security review F2), or "Not a valid
+ * identity number" (`error` 'invalid', native E_INVALID_ID).
  *
  * Display only: the mask is not normalization (Kotlin-only, ADR-0001 A1).
  */
@@ -47,7 +51,8 @@ function ManualEntryScreen({
   digits,
   locked,
   busy = false,
-  notChecked = false,
+  error = null,
+  remaining = null,
   onBack,
   onKey,
   onCheck,
@@ -146,7 +151,17 @@ function ManualEntryScreen({
                 </Txt>
               </View>
             </View>
-            {notChecked ? (
+            {Number.isInteger(remaining) ? (
+              <Txt
+                kind="small"
+                bold
+                color={colors.ink2}
+                testID="manual-remaining"
+              >
+                <Tpl template={t.manChecksLeft} n={remaining} />
+              </Txt>
+            ) : null}
+            {error ? (
               <View
                 style={[styles.notChecked, { flexDirection: dir.row }]}
                 accessibilityRole="alert"
@@ -155,7 +170,7 @@ function ManualEntryScreen({
                 <Icon name="warning" size={22} color={colors.amberInk} />
                 <View style={styles.flex}>
                   <Txt kind="body" bold color={colors.amberInk}>
-                    {t.manNotChecked}
+                    {error === 'invalid' ? t.manInvalid : t.manNotChecked}
                   </Txt>
                 </View>
               </View>

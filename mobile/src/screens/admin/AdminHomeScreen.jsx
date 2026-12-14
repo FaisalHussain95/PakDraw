@@ -91,6 +91,8 @@ function AdminHomeScreen({
   onRegister,
   onPair,
   onTools,
+  onChangePin,
+  notice = null,
 }) {
   const { t, dir } = useLang();
   const a = useAdminStrings();
@@ -135,6 +137,13 @@ function AdminHomeScreen({
             {a.h_total}
           </Txt>
         </View>
+        {notice === 'pinChanged' ? (
+          <Banner
+            variant="info"
+            text={a.ap_changed}
+            testID="home-pin-changed"
+          />
+        ) : null}
         {dashboard && !canRegister ? (
           <Banner
             variant="warning"
@@ -196,6 +205,16 @@ function AdminHomeScreen({
           icon="person"
           testID="home-tools"
         />
+        {onChangePin ? (
+          <Button
+            label={a.ap_change}
+            onPress={onChangePin}
+            variant="link"
+            size="sm"
+            icon="lock"
+            testID="home-change-pin"
+          />
+        ) : null}
       </View>
     </ScreenFrame>
   );

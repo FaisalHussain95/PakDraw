@@ -16,9 +16,12 @@ export function noneScanSource() {
 /**
  * F6: the literal `__DEV__ ?` lets Metro drop the demo module (and its
  * fictitious data) from the field bundle. Do not wrap it in a helper.
+ * `issueRef(idValue)` (DEV fakes only, agentSession.devIssueScanRef) gives
+ * the demo cards the ref native `onIdStable` will give, so the DEV flow
+ * goes through findByRef and commitRegistration like the real one.
  */
-export function defaultScanSource() {
+export function defaultScanSource(issueRef = null) {
   return __DEV__
-    ? require('./demoScanSource').createDemoScanSource()
+    ? require('./demoScanSource').createDemoScanSource({ issueRef })
     : noneScanSource;
 }

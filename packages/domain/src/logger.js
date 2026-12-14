@@ -109,6 +109,11 @@ const ERROR_CODES = Object.freeze([
   'E_REF_NOT_ISSUED',
   'E_LOOKUP_LOCKED',
   'E_EVENT_EXISTS',
+  // Handled by the app's screens (PD-063 wiring): createEvent refusals
+  // (A4 §11.2) and the agent store's "final batch sent" refusal (§11.7).
+  'E_KEYSTORE_NOT_HARDWARE',
+  'E_DEVICE_UNSUPPORTED',
+  'E_EVENT_FINISHING',
 ]);
 const ERROR_CODE_SET = new Set(ERROR_CODES);
 
