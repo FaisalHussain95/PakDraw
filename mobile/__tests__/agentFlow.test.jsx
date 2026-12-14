@@ -1,6 +1,8 @@
 /**
- * PD-037 — Agent flow, end to end in JS with the DEV demo scan source and
- * fake timers. Fictitious data only (D-7): IDs 99999-…, design names.
+ * PD-037 / PD-063 / PD-019 / PD-038 — Agent flow, end to end in JS with the
+ * DEV demo scan source, the DEV fakes of the native modules (same
+ * semantics as PakStore / PakAuth) and fake timers. Fictitious data only
+ * (D-7): IDs 99999-…, design names, PINs 1234 (agent) / 2468 (supervisor).
  */
 import React from 'react';
 import { StyleSheet } from 'react-native';
@@ -8,16 +10,21 @@ import ReactTestRenderer from 'react-test-renderer';
 import AgentFlow from '../src/flow/AgentFlow';
 import { fixedClock } from '../src/flow/clock';
 import { createDemoScanSource, DEMO_TIMINGS } from '../src/flow/demoScanSource';
-import { createMemoryRegistry } from '../src/flow/registry';
 import { STRINGS } from '../src/i18n/strings';
 import { fillTemplate } from '../src/ui/Tpl';
 import {
+  AGENT_EVENT_ID,
+  agentSession,
   allText,
   byId,
+  fakePhone,
+  flush,
   has,
   press,
   pressable,
   render,
+  SUPERVISOR_PIN,
+  testEvent,
   textNodes,
   unlock,
 } from '../test-utils/flow';
@@ -33,27 +40,51 @@ function fakeLogger() {
   return { records, info: rec('info'), warn: rec('warn'), error: rec('error') };
 }
 
-async function mountFlow({ scenario = 'cnic', lang = 'en', ...rest } = {}) {
+/** An agent phone (A03) whose 127 earlier registrations end at seq 427. */
+const seededPhone = (extra = {}) =>
+  fakePhone({
+    events: [
+      testEvent(AGENT_EVENT_ID, 'agent', {
+        name: 'Test Event',
+        seq: 427,
+        perDevice: { A03: 127 },
+        ...extra,
+      }),
+    ],
+    active: AGENT_EVENT_ID,
+  });
+
+async function mountFlow({
+  scenario = 'cnic',
+  lang = 'en',
+  phone = seededPhone(),
+  wrapSession = x => x,
+  ...rest
+} = {}) {
   const logger = fakeLogger();
-  const registry = createMemoryRegistry({ nextTicket: 428, count: 127 });
+  const session = wrapSession(await agentSession(phone.services));
   const renderer = await render(
     <AgentFlow
       lang={lang}
-      scanSource={createDemoScanSource({ scenario })}
-      registry={registry}
+      session={session}
+      scanSource={createDemoScanSource({
+        scenario,
+        issueRef: session.devIssueScanRef,
+      })}
       clock={fixedClock({ y: 2026, m: 12, d: 8 })}
       logger={logger}
       {...rest}
     />,
   );
-  return { renderer, logger, registry };
+  await flush();
+  return { renderer, logger, phone, session };
 }
 
 async function advance(ms) {
   await act(async () => {
     jest.advanceTimersByTime(ms);
   });
-  await act(async () => {});
+  await flush();
 }
 
 const textOf = (renderer, testID) =>
@@ -110,7 +141,7 @@ describe('happy path (CNIC) and queue mode', () => {
 
     await press(renderer, 'confirm-button');
     expect(has(renderer, 'ticket-screen')).toBe(true);
-    expect(textOf(renderer, 'ticket-number')).toBe('#0428');
+    expect(textOf(renderer, 'ticket-number')).toBe('#A03-0428');
     expect(textOf(renderer, 'ticket-countdown')).toBe('2');
     await advance(1000);
     expect(textOf(renderer, 'ticket-countdown')).toBe('1');
@@ -122,7 +153,7 @@ describe('happy path (CNIC) and queue mode', () => {
       {
         level: 'info',
         event: 'registration_saved',
-        fields: { ticketNumber: 428 },
+        fields: { ticketNumber: 'A03-0428' },
       },
     ]);
   });
@@ -241,15 +272,19 @@ describe('refusals (nothing saved, reason code only logged)', () => {
     ['minor', 'under18', fillTemplate(EN.r_under18, 18), 'under_majority_age'],
     ['expired', 'expired', EN.r_expired, 'card_expired'],
   ])('%s -> refusal %s', async (scenario, reason, text, code) => {
-    const { renderer, logger, registry } = await mountFlow({ scenario });
+    const { renderer, logger, phone } = await mountFlow({ scenario });
     await unlock(renderer);
     await scanToResult(renderer);
     await press(renderer, 'confirm-presence');
     await press(renderer, 'confirm-button');
+    await flush();
     expect(has(renderer, `refusal-screen-${reason}`)).toBe(true);
     expect(textOf(renderer, 'refusal-text')).toBe(text);
     expect(allText(renderer)).toContain(EN.notSavedNote);
-    expect(registry.count()).toBe(127);
+    // No registration; the refusal is recorded natively, reason code only.
+    expect(
+      await phone.services.pakStore.getCounts(AGENT_EVENT_ID),
+    ).toMatchObject({ accepted: 127, refusedByReason: { [code]: 1 } });
     expect(logger.records).toEqual([
       {
         level: 'warn',
@@ -268,13 +303,19 @@ describe('refusals (nothing saved, reason code only logged)', () => {
   });
 
   it('photo mismatch (D-28): refusal "photo", no presence tick needed', async () => {
-    const { renderer, logger, registry } = await mountFlow();
+    const { renderer, logger, phone } = await mountFlow();
     await unlock(renderer);
     await scanToResult(renderer);
     await press(renderer, 'confirm-photo-mismatch');
+    await flush();
     expect(has(renderer, 'refusal-screen-photo')).toBe(true);
     expect(textOf(renderer, 'refusal-text')).toBe(EN.r_photo);
-    expect(registry.count()).toBe(127);
+    expect(
+      await phone.services.pakStore.getCounts(AGENT_EVENT_ID),
+    ).toMatchObject({
+      accepted: 127,
+      refusedByReason: { photo_mismatch: 1 },
+    });
     expect(logger.records).toEqual([
       {
         level: 'warn',
@@ -397,29 +438,96 @@ describe('manual entry', () => {
     expect(allText(renderer)).toContain(EN.blockedDob);
   });
 
-  it('the 3rd lookup locks until the supervisor PIN', async () => {
-    const { renderer } = await mountFlow();
+  const lookup = async renderer => {
+    await press(renderer, 'start-manual');
+    await flush();
+    await typeDigits(renderer, '9999912345671');
+    await press(renderer, 'manual-check');
+    await flush();
+  };
+
+  it('3 lookups, then locked natively; only the supervisor PIN resets it (PD-038, PD-091 AC1)', async () => {
+    const { renderer, phone } = await mountFlow();
     await unlock(renderer);
-    for (let i = 0; i < 2; i += 1) {
+    for (let i = 0; i < 3; i += 1) {
       await press(renderer, 'start-manual');
+      await flush();
+      expect(textOf(renderer, 'manual-remaining')).toContain(String(3 - i));
       await typeDigits(renderer, '9999912345671');
       await press(renderer, 'manual-check');
-      await act(async () => {});
+      await flush();
       expect(has(renderer, 'confirm-screen')).toBe(true);
       await press(renderer, 'confirm-rescan');
       await press(renderer, 'scanner-close');
     }
     await press(renderer, 'start-manual');
-    await typeDigits(renderer, '9999912345671');
-    await press(renderer, 'manual-check');
+    await flush();
     expect(has(renderer, 'manual-locked')).toBe(true);
     expect(allText(renderer)).toContain(EN.manLockTitle);
     expect(allText(renderer)).not.toContain('99999');
+    const reset = jest.spyOn(phone.services.pakStore, 'resetManualLookup');
     await press(renderer, 'manual-supervisor');
     expect(has(renderer, 'pin-screen-supervisor')).toBe(true);
+    expect(allText(renderer)).toContain(EN.pinResetLookup);
+    // The agent PIN alone is refused (PD-070 AC4).
+    await unlock(renderer, '1234');
+    expect(has(renderer, 'pin-error')).toBe(true);
+    expect(allText(renderer)).toContain(EN.pinWrong);
+    expect(reset).not.toHaveBeenCalled();
+    await unlock(renderer, SUPERVISOR_PIN);
+    expect(reset).toHaveBeenCalledTimes(1);
+    expect(has(renderer, 'manual-screen')).toBe(true);
+    expect(textOf(renderer, 'manual-remaining')).toContain('3');
+  });
+
+  it('the lock survives a restart and an agent re-login', async () => {
+    const phone = seededPhone();
+    const first = await mountFlow({ phone });
+    await unlock(first.renderer);
+    for (let i = 0; i < 3; i += 1) {
+      await lookup(first.renderer);
+      await press(first.renderer, 'confirm-rescan');
+      await press(first.renderer, 'scanner-close');
+    }
+    first.renderer.unmount();
+    const restarted = { ...phone, services: phone.restart() };
+    const { renderer } = await mountFlow({ phone: restarted });
+    expect(has(renderer, 'pin-screen-agent')).toBe(true);
     await unlock(renderer);
     await press(renderer, 'start-manual');
+    await flush();
+    expect(has(renderer, 'manual-locked')).toBe(true);
+  });
+
+  it('an Urdu-digit duplicate typed by hand shows the alert, not the form', async () => {
+    const { renderer, phone } = await mountFlow();
+    await unlock(renderer);
+    await scanToResult(renderer);
+    await press(renderer, 'confirm-presence');
+    await press(renderer, 'confirm-button');
+    await flush();
+    expect(has(renderer, 'ticket-screen')).toBe(true);
+    await press(renderer, 'ticket-next');
+    await press(renderer, 'scanner-close');
+    await lookup(renderer);
+    expect(has(renderer, 'duplicate-screen')).toBe(true);
+    expect(textOf(renderer, 'dup-ticket')).toBe('#A03-0428');
+    expect(
+      (await phone.services.pakStore.getCounts(AGENT_EVENT_ID)).accepted,
+    ).toBe(128);
+  });
+
+  it('an invalid number shows its own text and stays on manual entry', async () => {
+    const { renderer } = await mountFlow({
+      wrapSession: s => ({
+        ...s,
+        manualLookup: () => Promise.resolve({ kind: 'invalid' }),
+      }),
+    });
+    await unlock(renderer);
+    await lookup(renderer);
     expect(has(renderer, 'manual-screen')).toBe(true);
+    expect(allText(renderer)).toContain(EN.manInvalid);
   });
 });
 
@@ -493,7 +601,7 @@ describe('Urdu', () => {
     });
     await press(renderer, 'confirm-presence');
     await press(renderer, 'confirm-button');
-    expect(ltr('ticket-number')).toBe('#0428');
+    expect(ltr('ticket-number')).toBe('#A03-0428');
     expect(ltr('ticket-countdown')).toBe('2');
   });
 
@@ -551,7 +659,11 @@ describe('security review follow-ups', () => {
 
   it('F2: a rejected manual lookup stays on manual entry, logs a reason code only', async () => {
     const { renderer, logger } = await mountFlow({
-      lookupManual: () => Promise.reject(new Error('fictitious failure')),
+      wrapSession: x => ({
+        ...x,
+        manualLookup: () =>
+          Promise.resolve({ kind: 'error', code: 'E_STORE_UNAVAILABLE' }),
+      }),
     });
     await unlock(renderer);
     await press(renderer, 'start-manual');
@@ -568,7 +680,10 @@ describe('security review follow-ups', () => {
       {
         level: 'error',
         event: 'lookup_completed',
-        fields: { reasonCode: 'lookup_failed' },
+        fields: {
+          reasonCode: 'lookup_failed',
+          errorCode: 'E_STORE_UNAVAILABLE',
+        },
       },
     ]);
   });
@@ -583,21 +698,16 @@ describe('security review follow-ups', () => {
         return { remove: () => {} };
       });
     let release;
-    const registry = {
-      n: 127,
-      count() {
-        return this.n;
-      },
-      nextTicket() {
-        return new Promise(resolve => {
-          release = () => {
-            this.n += 1;
-            resolve(428);
-          };
-        });
-      },
-    };
-    const { renderer } = await mountFlow({ registry });
+    const { renderer } = await mountFlow({
+      wrapSession: x => ({
+        ...x,
+        // The native commit runs, but its result arrives late.
+        commit: (ref, birthYear) =>
+          new Promise(resolve => {
+            release = () => resolve(x.commit(ref, birthYear));
+          }),
+      }),
+    });
     await unlock(renderer);
     await scanToResult(renderer);
     await press(renderer, 'confirm-presence');
@@ -606,11 +716,11 @@ describe('security review follow-ups', () => {
     await act(async () => listeners.forEach(fn => fn('background')));
     expect(has(renderer, 'pin-screen-agent')).toBe(true);
     await act(async () => release());
-    await act(async () => {});
+    await flush();
     expect(has(renderer, 'pin-screen-agent')).toBe(true);
     expect(has(renderer, 'ticket-screen')).toBe(false);
     await unlock(renderer);
-    expect(textOf(renderer, 'banner-saved-ticket')).toBe('#0428');
+    expect(textOf(renderer, 'banner-saved-ticket')).toBe('#A03-0428');
     expect(textOf(renderer, 'today-count')).toBe('128');
     spy.mockRestore();
   });

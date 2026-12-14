@@ -42,13 +42,19 @@ const SCAN = { side: 'front', phase: 'search', guide: 'whole', torch: false };
 const CASES = [
   [
     'pin agent',
-    <PinScreen event={EVENT} pinLength={2} onKey={noop} />,
+    <PinScreen event={EVENT} pinLength={2} onKey={noop} onSupervisor={noop} />,
     'pin-screen-agent',
     ['pinTitle', 'pinHint', 'supervisor'],
   ],
   [
     'pin supervisor',
-    <PinScreen mode="supervisor" event={EVENT} pinLength={0} onKey={noop} />,
+    <PinScreen
+      mode="supervisor"
+      event={EVENT}
+      pinLength={0}
+      onKey={noop}
+      onCancel={noop}
+    />,
     'pin-screen-supervisor',
     ['supPin', 'pinSupHint', 'cancel'],
   ],
@@ -114,7 +120,7 @@ const CASES = [
     'duplicate',
     <DuplicateScreen dup={{ ticket: 193, device: 'A01', justNow: false }} />,
     'duplicate-screen',
-    ['dupTitle', 'ticketWord', 'nextP', 'supervisor'],
+    ['dupTitle', 'ticketWord', 'nextP', 'dupCallSup'],
   ],
   [
     'duplicate just now',

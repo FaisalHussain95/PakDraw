@@ -73,7 +73,7 @@ function DuplicateScreen({ dup, onNext, onSupervisor }) {
         testID="dup-next"
       />
       <Button
-        label={t.supervisor}
+        label={t.dupCallSup}
         onPress={onSupervisor}
         variant="onDarkOutline"
         size="sm"

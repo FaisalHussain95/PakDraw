@@ -52,25 +52,44 @@ describe('routeFor(getActiveEvent()) (PD-082)', () => {
 });
 
 const reduce = (state, ...actions) => actions.reduce(adminFlowReducer, state);
-const routed = (route, event = null) =>
-  reduce(createAdminState({ today: TODAY }), { type: 'ROUTE', route, event });
+const routed = (route, event = null, unlocked = false) =>
+  reduce(createAdminState({ today: TODAY }), {
+    type: 'ROUTE',
+    route,
+    event,
+    unlocked,
+  });
 const creating = () =>
   reduce(routed(ROUTES.CHOOSER), { type: 'CHOOSE_CREATE' });
 const home = (state = 'open') =>
-  reduce(routed(ROUTES.ADMIN, active('admin')), {
+  reduce(routed(ROUTES.ADMIN, active('admin'), true), {
     type: 'DASHBOARD',
     dashboard: { state, devices: [], total: 0 },
   });
 const pinKeys = pin => [...pin, 'ok'].map(key => ({ type: 'PIN_KEY', key }));
+/** OK pressed: the native call is made, then PIN_SENT. */
+const send = (state, pin) => {
+  const s = reduce(state, ...pinKeys(pin));
+  return s.pinCheck && s.pinCheck.pin
+    ? reduce(s, { type: 'PIN_SENT', id: s.pinCheck.id })
+    : s;
+};
+const answer = (state, outcome) =>
+  reduce(state, { type: 'PIN_RESULT', id: state.pinCheck.id, outcome });
+const OK = { status: 'ok' };
 
 describe('loading and routing', () => {
   it('starts on loading until the active event is read', () => {
     expect(createAdminState({ today: TODAY }).screen).toBe('loading');
     expect(routed(ROUTES.CHOOSER).screen).toBe('chooser');
+    // PD-086 AC5b: an admin event opens on the admin PIN lock.
     expect(routed(ROUTES.ADMIN, active('admin'))).toMatchObject({
-      screen: 'home',
+      screen: 'adminPin',
+      adminPurpose: 'unlock',
       role: 'admin',
     });
+    // Right after creation only: admin home.
+    expect(routed(ROUTES.ADMIN, active('admin'), true).screen).toBe('home');
     expect(routed(ROUTES.AGENT, active('agent'))).toMatchObject({
       screen: 'agent',
       role: 'agent',
@@ -131,7 +150,8 @@ describe('create event form (PD-083), A4 createEvent config shape', () => {
       { type: 'FORM_ACK' },
       { type: 'CREATE_START' },
     );
-    expect(s.screen).toBe('creating');
+    // The admin and supervisor PINs come first (PD-083 AC1).
+    expect(s).toMatchObject({ screen: 'newPin', newPinFor: 'createAdmin' });
     expect(s.pendingConfig).toEqual({
       name: 'Test Event',
       eventDate: '2026-12-08',
@@ -148,9 +168,14 @@ describe('create event form (PD-083), A4 createEvent config shape', () => {
       { type: 'FORM_NAME', value: 'Test Event' },
       { type: 'FORM_ACK' },
       { type: 'CREATE_START' },
+      ...pinKeys('1357'),
+      ...pinKeys('1357'),
+      ...pinKeys('2468'),
+      ...pinKeys('2468'),
       { type: 'CREATE_FAILED', code: 'E_DEVICE_NOT_SECURE' },
     );
     expect(s.screen).toBe('create');
+    expect(s.pendingPins).toBeNull();
     expect(s.createError).toBe('E_DEVICE_NOT_SECURE');
     expect(s.form.name).toBe('Test Event');
     expect(s.pendingConfig).toBeNull();
@@ -263,9 +288,12 @@ describe('admin home (PD-086, D-33)', () => {
     expect(canRegisterA01({ state: 'closed' })).toBe(true);
   });
 
-  it('EXIT_A01 returns to admin home; an agent device cannot', () => {
+  it('EXIT_A01 asks the admin PIN (AC5b); an agent device cannot', () => {
     const a01 = reduce(home(), { type: 'REGISTER_A01' });
-    expect(reduce(a01, { type: 'EXIT_A01' }).screen).toBe('home');
+    expect(reduce(a01, { type: 'EXIT_A01' })).toMatchObject({
+      screen: 'adminPin',
+      adminPurpose: 'unlock',
+    });
     const agent = routed(ROUTES.AGENT, active('agent'));
     expect(reduce(agent, { type: 'EXIT_A01' }).screen).toBe('agent');
     expect(reduce(agent, { type: 'REGISTER_A01' }).screen).toBe('agent');
@@ -281,9 +309,11 @@ describe('supervisor PIN per privileged call (PD-070 AC4, A4 §11.1)', () => {
     s = reduce(s, { type: 'LOOKUP_REQUEST' });
     expect(s).toMatchObject({ screen: 'supPin', pending: 'lookup' });
     s = reduce(s, ...pinKeys('1234'));
-    expect(s.pinCheck).toBe('1234');
+    expect(s.pinCheck).toMatchObject({ purpose: 'supervisor', pin: '1234' });
     expect(s.pin).toBe('');
-    const ok = reduce(s, { type: 'PIN_RESULT', result: { ok: true } });
+    s = reduce(s, { type: 'PIN_SENT', id: s.pinCheck.id });
+    expect(JSON.stringify(s)).not.toContain('1234');
+    const ok = answer(s, OK);
     expect(ok).toMatchObject({
       screen: 'tools',
       lookupBusy: true,
@@ -297,23 +327,17 @@ describe('supervisor PIN per privileged call (PD-070 AC4, A4 §11.1)', () => {
   });
 
   it('a wrong PIN is refused; a locked verifier shows the wait', () => {
-    let s = reduce(tools(), { type: 'LOOKUP_REQUEST' }, ...pinKeys('1234'));
-    const wrong = reduce(s, {
-      type: 'PIN_RESULT',
-      result: { ok: false, locked: false, retryAfterSec: 0 },
-    });
+    let s = send(reduce(tools(), { type: 'LOOKUP_REQUEST' }), '1234');
+    const wrong = answer(s, { status: 'wrong' });
     expect(wrong).toMatchObject({
       screen: 'supPin',
       pinCheck: null,
       pinError: { kind: 'wrong' },
       lookupBusy: false,
     });
-    s = reduce(wrong, ...pinKeys('1234'));
-    const locked = reduce(s, {
-      type: 'PIN_RESULT',
-      result: { ok: false, locked: true, retryAfterSec: 25 },
-    });
-    expect(locked.pinError).toEqual({ kind: 'locked', retryAfterSec: 25 });
+    s = send(wrong, '1234');
+    const locked = answer(s, { status: 'wait', retryAfterSec: 25 });
+    expect(locked).toMatchObject({ pinWait: { sec: 25 }, pinError: null });
   });
 
   it('Cancel on the PIN returns to the asking screen; nothing runs', () => {
@@ -338,21 +362,35 @@ describe('supervisor PIN per privileged call (PD-070 AC4, A4 §11.1)', () => {
       ...[...'12345678'].map(key => ({ type: 'PIN_KEY', key })),
     );
     expect(s.pin).toBe('123456');
-    expect(reduce(s, { type: 'PIN_RESULT', result: { ok: true } }).screen).toBe(
+    expect(reduce(s, { type: 'PIN_RESULT', id: 1, outcome: OK }).screen).toBe(
       'supPin',
     );
   });
 
-  it('background leaves the supervisor screens and drops the typed PIN', () => {
+  it('background on the admin phone: the admin PIN lock, typed PIN dropped', () => {
     const s = reduce(
       tools(),
       { type: 'LOOKUP_REQUEST' },
       { type: 'PIN_KEY', key: '1' },
       { type: 'BACKGROUND' },
     );
-    expect(s.screen).toBe('home');
-    expect(s.pin).toBe('');
-    expect(s.pending).toBeNull();
+    expect(s).toMatchObject({
+      screen: 'adminPin',
+      adminPurpose: 'unlock',
+      pin: '',
+      pending: null,
+    });
+  });
+
+  it('background on an agent device leaves the supervisor screens', () => {
+    const s = reduce(
+      routed(ROUTES.AGENT, active('agent')),
+      { type: 'TOOLS' },
+      { type: 'LOOKUP_REQUEST' },
+      { type: 'PIN_KEY', key: '1' },
+      { type: 'BACKGROUND' },
+    );
+    expect(s).toMatchObject({ screen: 'agent', pin: '', pending: null });
   });
 });
 
@@ -376,10 +414,7 @@ describe('abandon (PD-092)', () => {
     s = reduce(s, { type: 'ABANDON_REQUEST' });
     expect(s).toMatchObject({ screen: 'supPin', pending: 'abandon' });
     expect(reduce(s, { type: 'BACK' }).screen).toBe('abandon');
-    s = reduce(s, ...pinKeys('2468'), {
-      type: 'PIN_RESULT',
-      result: { ok: true },
-    });
+    s = answer(send(s, '2468'), OK);
     expect(s).toMatchObject({ screen: 'abandon', abandonBusy: true });
     expect(reduce(s, { type: 'BACK' })).toBe(s);
     s = reduce(s, { type: 'ABANDON_FAILED', code: 'E_AUTH_REQUIRED' });
@@ -392,5 +427,220 @@ describe('abandon (PD-092)', () => {
     expect(abandonConfirmed('a 0 3', 'A03')).toBe(true);
     expect(abandonConfirmed('A02', 'A03')).toBe(false);
     expect(abandonConfirmed('', null)).toBe(false);
+  });
+});
+
+describe('admin PIN lock and PINs (PD-086 AC5b, PD-070 AC2/AC7)', () => {
+  const locked = () => routed(ROUTES.ADMIN, active('admin'));
+
+  it('unlock: wrong, wait, then admin home; the PIN leaves state at the call', () => {
+    let s = send(locked(), '1234');
+    expect(s.pinCheck).toEqual({ id: 1, purpose: 'unlock' });
+    expect(JSON.stringify(s)).not.toContain('1234');
+    s = answer(s, { status: 'wrong' });
+    expect(s).toMatchObject({
+      screen: 'adminPin',
+      pinError: { kind: 'wrong' },
+    });
+    s = answer(send(s, '1234'), { status: 'wait', retryAfterSec: 60 });
+    expect(s.pinWait).toEqual({ sec: 60 });
+    s = answer(send(s, '1357'), OK);
+    expect(s).toMatchObject({ screen: 'home', pinCheck: null, pin: '' });
+  });
+
+  it('no Back from the lock', () => {
+    const s = locked();
+    expect(reduce(s, { type: 'BACK' })).toBe(s);
+  });
+
+  it('create: admin PIN twice, supervisor PIN twice, then creating', () => {
+    let s = reduce(
+      creating(),
+      { type: 'FORM_NAME', value: 'Test Event' },
+      { type: 'FORM_ACK' },
+      { type: 'CREATE_START' },
+      ...pinKeys('1357'),
+    );
+    expect(s).toMatchObject({
+      newPinFor: 'createAdmin',
+      newPinStep: 'confirm',
+    });
+    s = reduce(s, ...pinKeys('1358'));
+    expect(s).toMatchObject({
+      newPinFor: 'createAdmin',
+      newPinStep: 'enter',
+      pinError: { kind: 'mismatch' },
+      newPin: null,
+    });
+    s = reduce(s, ...pinKeys('1357'), ...pinKeys('1357'));
+    expect(s).toMatchObject({ newPinFor: 'createSup', createAdminPin: '1357' });
+    s = reduce(s, ...pinKeys('2468'), ...pinKeys('2468'));
+    expect(s).toMatchObject({
+      screen: 'creating',
+      pendingPins: { admin: '1357', supervisor: '2468' },
+      createAdminPin: null,
+      newPin: null,
+    });
+    // Sent to createEvent: dropped at once.
+    s = reduce(s, { type: 'CREATE_SENT' });
+    expect(JSON.stringify(s)).not.toMatch(/1357|2468/);
+    // Same PIN for both: native E_PIN_REUSED, start the PINs again.
+    s = reduce(s, { type: 'CREATE_FAILED', code: 'E_PIN_REUSED' });
+    expect(s).toMatchObject({
+      screen: 'newPin',
+      newPinFor: 'createAdmin',
+      pinError: { kind: 'reused' },
+    });
+    expect(s.pendingConfig).toBeTruthy();
+  });
+
+  it('background during the create PINs drops them, back to the form', () => {
+    const s = reduce(
+      creating(),
+      { type: 'FORM_NAME', value: 'Test Event' },
+      { type: 'FORM_ACK' },
+      { type: 'CREATE_START' },
+      ...pinKeys('1357'),
+      { type: 'BACKGROUND' },
+    );
+    expect(s).toMatchObject({ screen: 'create', newPin: null, pin: '' });
+    expect(s.form.name).toBe('Test Event');
+  });
+
+  it('change: new PIN twice, then the current PIN; refused current keeps the new PIN', () => {
+    let s = reduce(home(), { type: 'CHANGE_ADMIN_PIN' });
+    expect(s).toMatchObject({ screen: 'newPin', newPinFor: 'adminChange' });
+    s = reduce(s, ...pinKeys('8642'), ...pinKeys('8642'));
+    expect(s).toMatchObject({
+      screen: 'adminPin',
+      adminPurpose: 'change',
+      newPin: '8642',
+    });
+    s = send(s, '1111');
+    expect(s.pinCheck).toEqual({ id: s.pinCheck.id, purpose: 'change' });
+    s = answer(s, { status: 'wrong' });
+    expect(s).toMatchObject({ screen: 'adminPin', newPin: '8642' });
+    const ok = answer(send(s, '1357'), OK);
+    expect(ok).toMatchObject({
+      screen: 'home',
+      homeNotice: 'pinChanged',
+      newPin: null,
+    });
+    const reused = answer(send(s, '1357'), {
+      status: 'error',
+      code: 'E_PIN_REUSED',
+    });
+    expect(reused).toMatchObject({
+      screen: 'newPin',
+      newPinFor: 'adminChange',
+      pinError: { kind: 'reused' },
+      newPin: null,
+    });
+    const paused = answer(send(s, '1357'), {
+      status: 'error',
+      code: 'E_PIN_LOCKED',
+    });
+    expect(paused.pinError).toEqual({ kind: 'paused' });
+    // Cancel from the current-PIN step: admin home, nothing kept.
+    expect(reduce(s, { type: 'BACK' })).toMatchObject({
+      screen: 'home',
+      newPin: null,
+    });
+  });
+
+  it('a read failure: the unavailable screen, no route', () => {
+    const s = reduce(createAdminState({ today: TODAY }), {
+      type: 'UNAVAILABLE',
+      variant: 'notSecure',
+    });
+    expect(s).toMatchObject({
+      screen: 'unavailable',
+      unavailable: 'notSecure',
+      role: null,
+      event: null,
+    });
+  });
+});
+
+describe('security review follow-ups (L2, L3, L4)', () => {
+  it('L2: A01 cannot open the tools from the agent flow (no way round the admin PIN)', () => {
+    const a01 = reduce(home(), { type: 'REGISTER_A01' });
+    expect(a01.screen).toBe('agent');
+    const s = reduce(a01, { type: 'TOOLS' });
+    expect(s).toBe(a01);
+    // Even if it got there, Done could only lead to admin home: it cannot.
+    expect(reduce(s, { type: 'BACK' }).screen).toBe('agent');
+    // An agent device still opens its tools.
+    expect(
+      reduce(routed(ROUTES.AGENT, active('agent')), { type: 'TOOLS' }).screen,
+    ).toBe('tools');
+  });
+
+  it('L3: a wait on the current admin PIN drops the new PIN', () => {
+    let s = reduce(
+      home(),
+      { type: 'CHANGE_ADMIN_PIN' },
+      ...pinKeys('8642'),
+      ...pinKeys('8642'),
+    );
+    expect(s.newPin).toBe('8642');
+    s = answer(send(s, '1111'), { status: 'wait', retryAfterSec: 30 });
+    expect(s).toMatchObject({
+      screen: 'newPin',
+      newPinFor: 'adminChange',
+      newPin: null,
+      pinWait: { sec: 30 },
+    });
+    expect(JSON.stringify(s)).not.toContain('8642');
+  });
+
+  it('L3/M2: IDLE drops a new admin PIN (back to the lock)', () => {
+    const s = reduce(
+      home(),
+      { type: 'CHANGE_ADMIN_PIN' },
+      ...pinKeys('8642'),
+      ...pinKeys('8642'),
+      { type: 'IDLE' },
+    );
+    expect(s).toMatchObject({
+      screen: 'adminPin',
+      adminPurpose: 'unlock',
+      newPin: null,
+    });
+  });
+
+  it('L4: background while creating -> the new event opens on the admin PIN', () => {
+    let s = reduce(
+      creating(),
+      { type: 'FORM_NAME', value: 'Test Event' },
+      { type: 'FORM_ACK' },
+      { type: 'CREATE_START' },
+      ...pinKeys('1357'),
+      ...pinKeys('1357'),
+      ...pinKeys('2468'),
+      ...pinKeys('2468'),
+      { type: 'CREATE_SENT' },
+    );
+    expect(s.screen).toBe('creating');
+    const uninterrupted = reduce(s, {
+      type: 'ROUTE',
+      route: ROUTES.ADMIN,
+      event: active('admin'),
+      unlocked: true,
+    });
+    expect(uninterrupted.screen).toBe('home');
+    s = reduce(s, { type: 'BACKGROUND' });
+    expect(s).toMatchObject({ screen: 'creating', createInterrupted: true });
+    const routedAfter = reduce(s, {
+      type: 'ROUTE',
+      route: ROUTES.ADMIN,
+      event: active('admin'),
+      unlocked: true,
+    });
+    expect(routedAfter).toMatchObject({
+      screen: 'adminPin',
+      adminPurpose: 'unlock',
+      createInterrupted: false,
+    });
   });
 });

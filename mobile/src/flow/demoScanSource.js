@@ -9,7 +9,7 @@
  * wire statuses); `correctedFrom` is the optional mark index (confirmModel).
  *
  * scanSource({ side, trigger, onPhase, signal }) -> Promise<outcome>
- *   outcome: { kind: 'fields', side, fields, needsBack }
+ *   outcome: { kind: 'fields', side, fields, needsBack, ref? }
  *          | { kind: 'duplicate', ticket, device, justNow }
  *          | { kind: 'none' }
  */
@@ -112,10 +112,15 @@ export const DEMO_TIMINGS = Object.freeze({
 });
 
 /**
- * @param {{ scenario?: string, scenarios?: string[] }} [options] a fixed
- *        scenario, or a list cycled one card at a time (default: all).
+ * @param {{ scenario?: string, scenarios?: string[],
+ *           issueRef?: (idValue: string) => string|null }} [options]
+ *        a fixed scenario, or a list cycled one card at a time (default:
+ *        all); `issueRef` (DEV fakes) adds the card's ref to 'fields'
+ *        outcomes, as native `onIdStable` will.
  */
 export function createDemoScanSource(options = {}) {
+  const issueRef =
+    typeof options.issueRef === 'function' ? options.issueRef : null;
   const list = options.scenario
     ? [options.scenario]
     : options.scenarios || DEMO_SCENARIOS;
@@ -131,7 +136,15 @@ export function createDemoScanSource(options = {}) {
     return new Promise(resolve => {
       const timers = [];
       const at = (ms, fn) => timers.push(setTimeout(fn, ms));
-      const done = () => resolve(demoOutcome(scenario, side));
+      const done = () => {
+        const outcome = demoOutcome(scenario, side);
+        if (issueRef && outcome.kind === 'fields') {
+          const ref = issueRef(outcome.fields.identityNumber.value);
+          resolve(ref ? { ...outcome, ref } : outcome);
+          return;
+        }
+        resolve(outcome);
+      };
       if (signal) {
         signal.addEventListener('abort', () => {
           timers.forEach(clearTimeout);

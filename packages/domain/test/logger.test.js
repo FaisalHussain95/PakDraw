@@ -427,9 +427,12 @@ describe('toErrorCode', () => {
         'E_REF_NOT_ISSUED',
         'E_LOOKUP_LOCKED',
         'E_EVENT_EXISTS',
+        'E_KEYSTORE_NOT_HARDWARE',
+        'E_DEVICE_UNSUPPORTED',
+        'E_EVENT_FINISHING',
       ]),
     );
-    expect(ERROR_CODES).toHaveLength(27);
+    expect(ERROR_CODES).toHaveLength(30);
     expect(Object.isFrozen(ERROR_CODES)).toBe(true);
     for (const code of ERROR_CODES) {
       expect(toErrorCode({ code })).toBe(code);

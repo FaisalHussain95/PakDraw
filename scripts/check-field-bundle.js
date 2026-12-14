@@ -6,8 +6,10 @@
  * away when bundling with dev=false; this check proves it on a real bundle.
  *
  * PD-082: until the admin UI ships in the field build, the mode chooser,
- * the admin screens, their strings and the DEV admin fakes are kept out the
- * same way (App.jsx `__DEV__ ? require('./src/flow/RoleRouter') : null`).
+ * the admin screens, their strings and the DEV fakes of the native modules
+ * are kept out the same way (App.jsx `__DEV__ ? require('./src/flow/
+ * RoleRouter') : null`, services/pakServices.js `__DEV__ ?
+ * require('./devFakes') : null`).
  * ADMIN_MARKERS are their string literals (screen testIDs, EN strings).
  *
  * Usage (repo root):
@@ -61,11 +63,19 @@ const ADMIN_MARKERS = Object.freeze([
   'Pairing comes in a later build',
   "this event's data cannot be recovered",
   'DEV_ADMIN_DEMO_DEVICES',
-  // The in-memory A4 fakes (accept-anything PIN check while no supervisor
-  // PIN is set): their export names and their error message.
+  // The in-memory A4 fakes (mobile/src/services/devFakes.js): their export
+  // names and their error message. The old names stay as markers so a
+  // revived copy is caught too.
   'createFakeAdminServices',
   'devAdminServices',
+  'createFakeDevice',
+  'createFakeServices',
+  'devFakeServices',
   'PakDraw DEV fake rejected the call',
+  // Literals only the fakes use: the fake-ref prefix and the fake event-id
+  // prefix (security review hardening).
+  'PDREF|',
+  'DevEvent',
 ]);
 const DEV_FALSE = '__DEV__=false';
 const APP_MARKER = 'PakDraw';

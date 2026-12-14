@@ -23,7 +23,16 @@ import { colors } from '../../ui/theme';
  *
  * Identity values arrive in `model` from AgentFlow state and are never
  * logged or stored by this screen.
+ *
+ * `saveError` ('failed' | 'rescan' | 'notSecure'): the native commit was
+ * refused (PD-019); a fixed text, never a code. `saving` disables Confirm
+ * while the commit runs.
  */
+const SAVE_TEXT = {
+  failed: 'saveFailed',
+  rescan: 'saveRescan',
+  notSecure: 'errNotSecure',
+};
 const BLOCK_TEXT = {
   id: 'blockedId',
   dob: 'blockedDob',
@@ -93,6 +102,8 @@ function ConfirmScreen({
   onTogglePresence,
   onConfirm,
   onPhotoMismatch,
+  saveError = null,
+  saving = false,
 }) {
   const { t, dir } = useLang();
   const { id, name, nameUrdu, relation, gender, dob, expiry } = model;
@@ -230,10 +241,24 @@ function ConfirmScreen({
             </View>
           </View>
         ) : null}
+        {saveError && !model.blocked ? (
+          <View
+            style={[styles.reason, { flexDirection: dir.row }]}
+            accessibilityRole="alert"
+            testID="confirm-save-error"
+          >
+            <Icon name="warning" size={22} color={colors.amberInk} />
+            <View style={styles.flex}>
+              <Txt kind="body" bold color={colors.amberInk}>
+                {t[SAVE_TEXT[saveError] || SAVE_TEXT.failed]}
+              </Txt>
+            </View>
+          </View>
+        ) : null}
         <Button
           label={t.confirm}
           onPress={onConfirm}
-          disabled={model.blocked}
+          disabled={model.blocked || saving}
           fontSize={26}
           testID="confirm-button"
         />

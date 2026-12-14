@@ -49,12 +49,25 @@ export const allText = renderer =>
     .map(n => n.text)
     .join('\n');
 
-/** Types a PIN on the PIN keypad and presses OK. */
-export async function unlock(renderer, pin = '1234') {
+/** Lets pending promises (async A4 service calls) settle. */
+export async function flush(times = 6) {
+  for (let i = 0; i < times; i += 1) {
+    await act(async () => {});
+  }
+}
+
+/** Types digits on the PIN keypad (no OK). */
+export async function typePin(renderer, pin) {
   for (const k of pin) {
     await press(renderer, `pin-key-${k}`);
   }
+}
+
+/** Types a PIN on the PIN keypad, presses OK and lets the native call settle. */
+export async function unlock(renderer, pin = AGENT_PIN) {
+  await typePin(renderer, pin);
   await press(renderer, 'pin-key-ok');
+  await flush();
 }
 
 export async function render(element) {
@@ -65,30 +78,69 @@ export async function render(element) {
   return renderer;
 }
 
-/** Lets pending promises (async A4 service calls) settle. */
-export async function flush(times = 6) {
-  for (let i = 0; i < times; i += 1) {
-    await act(async () => {});
-  }
-}
+/** Fictitious PINs of the seeded test events. */
+export const AGENT_PIN = '1234';
+export const SUPERVISOR_PIN = '2468';
+export const ADMIN_PIN = '1357';
+export const AGENT_EVENT_ID = 'TestAgentEvent00000000';
+export const ADMIN_EVENT_ID = 'TestAdminEvent00000000';
+
+/** A seeded event for the fakes (fictitious). */
+export const testEvent = (eventId, mode, extra = {}) => ({
+  eventId,
+  mode,
+  deviceCode: mode === 'admin' ? 'A01' : 'A03',
+  name: 'Test Event',
+  eventDate: '2026-12-08',
+  minAge: 18,
+  pins:
+    mode === 'admin'
+      ? { admin: ADMIN_PIN, agent: AGENT_PIN, supervisor: SUPERVISOR_PIN }
+      : { agent: AGENT_PIN, supervisor: SUPERVISOR_PIN },
+  ...extra,
+});
 
 /**
- * PD-082: in-memory A4 services for an agent device with an active event,
- * no event name and no device code (the field app's current state).
+ * A fake phone (what native persists) and one JS runtime over it.
+ * `restart()` gives a fresh runtime over the same phone: windows and
+ * issued refs are gone, everything persisted stays.
+ * `clock.t` is the fakes' ms clock (advance it by hand).
  */
-export function agentServices() {
-  const { createFakeAdminServices } = require('../src/flow/devAdminDemo');
-  return createFakeAdminServices({
-    events: [
-      {
-        eventId: 'TestAgentEvent00000000',
-        mode: 'agent',
-        deviceCode: null,
-        name: null,
-        eventDate: '2026-12-08',
-        minAge: 18,
-      },
-    ],
-    active: 'TestAgentEvent00000000',
-  });
+export function fakePhone({
+  events = [],
+  active = null,
+  secure,
+  ...opts
+} = {}) {
+  const {
+    createFakeDevice,
+    createFakeServices,
+  } = require('../src/services/devFakes');
+  const device = createFakeDevice({ events, active, secure });
+  const clock = { t: new Date(2026, 11, 8, 15, 0, 0).getTime() };
+  const make = () =>
+    createFakeServices(device, {
+      now: () => clock.t,
+      wait: () => Promise.resolve(),
+      ...opts,
+    });
+  return { device, clock, services: make(), restart: make };
+}
+
+/** A4 services of an agent device (A03) with an active event and its PINs. */
+export function agentServices(extra) {
+  return fakePhone({
+    events: [testEvent(AGENT_EVENT_ID, 'agent', extra)],
+    active: AGENT_EVENT_ID,
+  }).services;
+}
+
+/** An agent session over the fakes (AgentFlow's `session` prop). */
+export async function agentSession(services, eventId = AGENT_EVENT_ID) {
+  const { createAgentSession } = require('../src/services/agentSession');
+  const event = await services.pakStore.getActiveEvent();
+  if (!event || event.eventId !== eventId) {
+    throw new Error('no such active event');
+  }
+  return createAgentSession({ ...services, event });
 }

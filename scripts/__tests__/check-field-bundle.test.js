@@ -53,20 +53,85 @@ for (const marker of ADMIN_MARKERS) {
   });
 }
 
-test('the DEV admin fakes are markers (security review M2)', () => {
-  for (const name of ['createFakeAdminServices', 'devAdminServices']) {
+test('the DEV fakes are markers (security review M2)', () => {
+  const names = ['createFakeDevice', 'createFakeServices', 'devFakeServices'];
+  for (const name of names.concat([
+    'createFakeAdminServices',
+    'devAdminServices',
+  ])) {
     assert.ok(ADMIN_MARKERS.includes(name), name);
   }
   const src = fs.readFileSync(
-    path.join(__dirname, '../../mobile/src/flow/devAdminDemo.js'),
+    path.join(__dirname, '../../mobile/src/services/devFakes.js'),
     'utf8',
   );
-  for (const marker of [
-    'createFakeAdminServices',
-    'devAdminServices',
-    'PakDraw DEV fake rejected the call',
-  ]) {
+  const literals = ['PDREF|', 'DevEvent'];
+  for (const marker of literals) {
+    assert.ok(ADMIN_MARKERS.includes(marker), marker);
+  }
+  for (const marker of names.concat(
+    ['PakDraw DEV fake rejected the call'],
+    literals,
+  )) {
     assert.ok(src.includes(marker), `fake no longer defines ${marker}`);
+  }
+});
+
+test('the fake-ref and fake-event literals fail the bundle', () => {
+  for (const marker of ['PDREF|', 'DevEvent']) {
+    const v = checkBundleText(`${CLEAN}var s="${marker}x";`);
+    assert.deepEqual(v, [{ rule: 'FIELD-BUNDLE-ADMIN-UI', marker }]);
+  }
+});
+
+test('no field source uses the fake-only literals', () => {
+  const root = path.join(__dirname, '../../mobile');
+  const files = [];
+  const walk = dir => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const f = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        walk(f);
+      } else if (/\.jsx?$/.test(e.name)) {
+        files.push(f);
+      }
+    }
+  };
+  walk(path.join(root, 'src'));
+  files.push(path.join(root, 'App.jsx'), path.join(root, 'index.js'));
+  for (const f of files) {
+    if (f.endsWith(path.join('services', 'devFakes.js'))) {
+      continue;
+    }
+    const src = fs.readFileSync(f, 'utf8');
+    for (const marker of ['PDREF|', 'DevEvent']) {
+      assert.equal(src.includes(marker), false, `${f}: ${marker}`);
+    }
+  }
+});
+
+test('the fakes are required only behind a literal __DEV__ (F6)', () => {
+  const strip = f =>
+    fs
+      .readFileSync(path.join(__dirname, '../../mobile', f), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\/\/.*$/gm, '');
+  const services = strip('src/services/pakServices.js');
+  const requires = services.match(/require\('\.\/devFakes'\)/g) || [];
+  assert.equal(requires.length, 1);
+  assert.match(
+    services,
+    /__DEV__\s*\?\s*hookBackground\(require\('\.\/devFakes'\)/,
+  );
+  for (const f of [
+    'App.jsx',
+    'src/flow/RoleRouter.jsx',
+    'src/flow/AgentRoot.jsx',
+    'src/flow/AgentFlow.jsx',
+    'src/services/agentSession.js',
+    'src/services/pinActions.js',
+  ]) {
+    assert.equal(/devFakes|devAdminDemo/.test(strip(f)), false, f);
   }
 });
 
@@ -76,7 +141,7 @@ test('RoleRouter imports no fake (security review M2)', () => {
     'utf8',
   );
   assert.equal(
-    /devAdminDemo/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')),
+    /devFakes|devAdminDemo/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')),
     false,
   );
 });

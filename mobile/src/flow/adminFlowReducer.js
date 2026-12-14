@@ -14,6 +14,14 @@
  *  tools     supervisor tools menu (PD-091); opening it needs no PIN
  *  abandon   abandon event, agent device only (PD-092 AC1, D-25)
  *  supPin    supervisor PIN, asked right before ONE privileged call
+ *  adminPin  admin PIN lock (PD-086 AC5b, PD-070 AC7): cold start and
+ *            fatal reset (every ROUTE to an admin event), background,
+ *            and leaving A01 via "Admin home"; also the current admin PIN
+ *            before a change (`adminPurpose` 'change')
+ *  newPin    type a new PIN twice: the admin and supervisor PINs of a new
+ *            event (PD-083 AC1, PD-070 AC2), or a new admin PIN
+ *  unavailable  the device state cannot be read (E_DEVICE_NOT_SECURE or
+ *            another code): no route at all
  *
  * Supervisor authorization follows ADR-0001 A4 §11.1: PakAuth.verifyPin
  * opens a native window valid for one call, so the PIN is asked before
@@ -21,8 +29,12 @@
  * runs right after a successful check. There is no JS "tools session".
  *
  * Nothing here is persisted. The form holds event settings only (no
- * identity data); PIN digits stay in memory until sent to verifyPin and are
- * cleared at once (`pinCheck` is dropped on the result) and on every exit.
+ * identity data). PIN digits (A4 §11.6): typed into `pin`, moved into
+ * `pinCheck.pin` on OK, dropped by PIN_SENT right after the native call is
+ * made; a new PIN typed twice waits in `newPin` / `createAdminPin` /
+ * `pendingPins` only until its call (createEvent: CREATE_SENT; admin
+ * change: the result, kept only when the current admin PIN was refused so
+ * nothing was sent). Every exit, lock and background drops them.
  */
 import {
   daysInMonth,
@@ -48,6 +60,20 @@ export const ADMIN_SCREENS = Object.freeze([
   'tools',
   'abandon',
   'supPin',
+  'adminPin',
+  'newPin',
+  'unavailable',
+]);
+
+/** Screens behind the admin PIN on the admin device (PD-086 AC5b). */
+export const ADMIN_LOCKED_SCREENS = Object.freeze([
+  'home',
+  'pair',
+  'tools',
+  'abandon',
+  'supPin',
+  'adminPin',
+  'newPin',
 ]);
 
 /** Screens that belong to the supervisor (leaving them locks the session). */
@@ -77,7 +103,13 @@ const NO_GATE = Object.freeze({
   pin: '',
   pinCheck: null,
   pinError: null,
+  pinWait: null,
   pending: null,
+  newPin: null,
+  newPinFor: null,
+  newPinStep: null,
+  adminPurpose: null,
+  createAdminPin: null,
 });
 
 const NO_FORM = Object.freeze({
@@ -86,6 +118,7 @@ const NO_FORM = Object.freeze({
   dateDraft: null,
   askNames: false,
   pendingConfig: null,
+  pendingPins: null,
   createError: null,
 });
 
@@ -98,6 +131,10 @@ export function createAdminState({ today }) {
     dashboard: null,
     ...NO_FORM,
     ...NO_GATE,
+    pinSeq: 0,
+    homeNotice: null,
+    createInterrupted: false,
+    unavailable: null,
     toolsNotice: null,
     lookupBusy: false,
     abandonTyped: '',
@@ -176,6 +213,89 @@ export function stepDate(date, part, delta, today) {
   return { y, m, d: Math.min(d, daysInMonth(y, m)) };
 }
 
+/** Error kind shown for a closed code (fixed texts, never the code). */
+export function pinErrorKind(code) {
+  switch (code) {
+    case 'E_PIN_REUSED':
+      return 'reused';
+    case 'E_PIN_LOCKED':
+      return 'paused';
+    case 'E_AUTH_REQUIRED':
+      return 'expired';
+    case 'E_DEVICE_NOT_SECURE':
+      return 'notSecure';
+    case 'E_PINS_PENDING':
+      return 'pending';
+    case 'E_PIN_FORMAT':
+      return 'failed';
+    default:
+      return 'failed';
+  }
+}
+
+const adminLock = state => ({
+  ...state,
+  ...NO_GATE,
+  ...NO_FORM,
+  screen: 'adminPin',
+  adminPurpose: 'unlock',
+  toolsNotice: null,
+  homeNotice: null,
+  abandonTyped: '',
+  abandonError: null,
+});
+
+const toNewPin = (state, newPinFor, extra) => ({
+  ...state,
+  ...NO_GATE,
+  createAdminPin: newPinFor === 'createSup' ? state.createAdminPin : null,
+  screen: 'newPin',
+  newPinFor,
+  newPinStep: 'enter',
+  ...(extra || {}),
+});
+
+/** OK on the new-PIN pad: first entry, then the confirmation. */
+function newPinOk(state) {
+  const pin = state.pin;
+  if (state.newPinStep !== 'confirm') {
+    return {
+      ...state,
+      pin: '',
+      pinError: null,
+      newPin: pin,
+      newPinStep: 'confirm',
+    };
+  }
+  if (pin !== state.newPin) {
+    return toNewPin(state, state.newPinFor, { pinError: { kind: 'mismatch' } });
+  }
+  switch (state.newPinFor) {
+    case 'adminChange':
+      // The current admin PIN opens the window for setPin, right before it.
+      return {
+        ...state,
+        pin: '',
+        pinError: null,
+        newPinStep: null,
+        screen: 'adminPin',
+        adminPurpose: 'change',
+      };
+    case 'createAdmin':
+      return toNewPin({ ...state, createAdminPin: pin }, 'createSup');
+    case 'createSup':
+      return {
+        ...state,
+        ...NO_GATE,
+        screen: 'creating',
+        pendingPins: { admin: state.createAdminPin, supervisor: pin },
+        createError: null,
+      };
+    default:
+      return state;
+  }
+}
+
 function pinKey(state, key) {
   if (state.pinCheck) {
     return state;
@@ -184,14 +304,90 @@ function pinKey(state, key) {
     return { ...state, pin: state.pin.slice(0, -1), pinError: null };
   }
   if (key === 'ok') {
-    return state.pin.length >= PIN_MIN
-      ? { ...state, pinCheck: state.pin, pin: '' }
-      : state;
+    if (state.pin.length < PIN_MIN) {
+      return state;
+    }
+    if (state.screen === 'newPin') {
+      return newPinOk(state);
+    }
+    const id = state.pinSeq + 1;
+    return {
+      ...state,
+      pin: '',
+      pinSeq: id,
+      pinError: null,
+      pinWait: null,
+      pinCheck: {
+        id,
+        purpose: state.screen === 'supPin' ? 'supervisor' : state.adminPurpose,
+        pin: state.pin,
+        newPin: state.newPin,
+      },
+    };
   }
   if (/^[0-9]$/.test(key) && state.pin.length < PIN_MAX) {
     return { ...state, pin: state.pin + key, pinError: null };
   }
   return state;
+}
+
+/** A refused verifyPin: same screen, error or wait shown. */
+function refused(state, outcome) {
+  return outcome.status === 'wait'
+    ? { ...state, pinWait: { sec: outcome.retryAfterSec }, pinError: null }
+    : { ...state, pinWait: null, pinError: { kind: 'wrong' } };
+}
+
+function pinResult(state, action) {
+  if (!state.pinCheck || state.pinCheck.id !== action.id) {
+    return state;
+  }
+  const outcome = action.outcome || { status: 'error', code: 'E_UNKNOWN' };
+  const purpose = state.pinCheck.purpose;
+  const done = { ...state, pin: '', pinCheck: null };
+  const verifyRefused =
+    outcome.status === 'wrong' ||
+    outcome.status === 'wait' ||
+    outcome.status === 'agentLocked';
+  if (purpose === 'unlock') {
+    if (outcome.status === 'ok') {
+      return { ...done, ...NO_GATE, screen: 'home' };
+    }
+    return verifyRefused
+      ? refused(done, outcome)
+      : { ...done, pinError: { kind: pinErrorKind(outcome.code) } };
+  }
+  if (purpose === 'change') {
+    if (outcome.status === 'ok') {
+      return { ...done, ...NO_GATE, screen: 'home', homeNotice: 'pinChanged' };
+    }
+    if (outcome.status === 'wait') {
+      // A wait (L3): the new PIN is not kept through it; type it again.
+      return toNewPin(done, 'adminChange', {
+        pinWait: { sec: outcome.retryAfterSec },
+      });
+    }
+    if (verifyRefused) {
+      // A wrong PIN sent nothing to setPin: the new PIN stays for a retry.
+      return refused(done, outcome);
+    }
+    return toNewPin(done, 'adminChange', {
+      pinError: { kind: pinErrorKind(outcome.code) },
+    });
+  }
+  // Supervisor gate (PD-070 AC4/AC8).
+  if (state.screen !== 'supPin') {
+    return done;
+  }
+  if (outcome.status !== 'ok') {
+    return verifyRefused
+      ? refused(done, outcome)
+      : { ...done, pinError: { kind: pinErrorKind(outcome.code) } };
+  }
+  // The native window is open for one call: run the action now.
+  return state.pending === 'abandon'
+    ? { ...done, ...NO_GATE, screen: 'abandon', abandonBusy: true }
+    : { ...done, ...NO_GATE, screen: 'tools', lookupBusy: true };
 }
 
 /** Where the supervisor screens return: admin home, or the agent flow. */
@@ -211,13 +407,30 @@ export function adminFlowReducer(state, action) {
   switch (action.type) {
     case 'ROUTE': {
       const route = action.route;
-      return {
+      const next = {
         ...createAdminState({ today: state.today }),
+        pinSeq: state.pinSeq,
         screen: SCREEN_FOR_ROUTE[route] || 'agent',
         role: route === ROUTES.ADMIN ? 'admin' : 'agent',
         event: action.event || null,
       };
+      // Admin home is behind the admin PIN on every entry (cold start,
+      // fatal reset remount, PD-086 AC5b), except right after creation,
+      // where the admin has just chosen it.
+      // L4: if the app went to the background while the event was being
+      // created, admin home is locked like any other entry.
+      return route === ROUTES.ADMIN &&
+        !(action.unlocked && !state.createInterrupted)
+        ? { ...next, screen: 'adminPin', adminPurpose: 'unlock' }
+        : next;
     }
+    case 'UNAVAILABLE':
+      return {
+        ...createAdminState({ today: state.today }),
+        pinSeq: state.pinSeq,
+        screen: 'unavailable',
+        unavailable: action.variant || 'unavailable',
+      };
     case 'CHOOSE_CREATE':
       return state.screen === 'chooser'
         ? {
@@ -237,6 +450,14 @@ export function adminFlowReducer(state, action) {
           return { ...state, ...NO_FORM, screen: 'chooser' };
         case 'pair':
           return { ...state, screen: 'home' };
+        case 'newPin':
+          return state.newPinFor === 'adminChange'
+            ? { ...state, ...NO_GATE, screen: 'home' }
+            : { ...state, ...NO_GATE, screen: 'create' };
+        case 'adminPin':
+          return state.adminPurpose === 'change' && !state.pinCheck
+            ? { ...state, ...NO_GATE, screen: 'home' }
+            : state;
         case 'supPin':
           // Cancel the pending action, back to where it was asked.
           return {
@@ -330,22 +551,33 @@ export function adminFlowReducer(state, action) {
         return state;
       }
       const { config } = validateEventConfig(state.form);
+      // The admin and supervisor PINs come next (PD-083 AC1, PD-070 AC2).
+      return toNewPin(
+        { ...state, pendingConfig: config, createError: null },
+        'createAdmin',
+      );
+    }
+    case 'CREATE_SENT':
+      return { ...state, pendingPins: null };
+    case 'CREATE_FAILED':
+      if (state.screen !== 'creating') {
+        return state;
+      }
+      if (action.code === 'E_PIN_REUSED' || action.code === 'E_PIN_FORMAT') {
+        return toNewPin(
+          { ...state, pendingPins: null, createInterrupted: false },
+          'createAdmin',
+          { pinError: { kind: pinErrorKind(action.code) } },
+        );
+      }
       return {
         ...state,
-        screen: 'creating',
-        pendingConfig: config,
-        createError: null,
+        screen: 'create',
+        pendingConfig: null,
+        pendingPins: null,
+        createInterrupted: false,
+        createError: action.code || 'E_INTERNAL',
       };
-    }
-    case 'CREATE_FAILED':
-      return state.screen === 'creating'
-        ? {
-            ...state,
-            screen: 'create',
-            pendingConfig: null,
-            createError: action.code || 'E_INTERNAL',
-          }
-        : state;
 
     // Admin home (PD-086)
     case 'DASHBOARD':
@@ -355,15 +587,24 @@ export function adminFlowReducer(state, action) {
         ? { ...state, screen: 'agent' }
         : state;
     case 'EXIT_A01':
+      // Leaving A01 needs the admin PIN (PD-086 AC5b): the agent PIN never
+      // opens admin home.
       return state.role === 'admin' && state.screen === 'agent'
-        ? { ...state, screen: 'home' }
+        ? adminLock(state)
+        : state;
+    case 'CHANGE_ADMIN_PIN':
+      return state.screen === 'home' && state.role === 'admin'
+        ? toNewPin({ ...state, homeNotice: null }, 'adminChange')
         : state;
     case 'PAIR':
       return state.screen === 'home' ? { ...state, screen: 'pair' } : state;
 
     // Supervisor tools (PD-091) and the per-call PIN gate (PD-070 AC4).
     case 'TOOLS':
-      return state.screen === 'home' || state.screen === 'agent'
+      // From the agent flow only on an agent device (L2): on A01, "Done"
+      // would otherwise lead to admin home without the admin PIN.
+      return state.screen === 'home' ||
+        (state.screen === 'agent' && state.role === 'agent')
         ? { ...state, ...NO_GATE, screen: 'tools', toolsNotice: null }
         : state;
     case 'LOOKUP_REQUEST':
@@ -402,27 +643,22 @@ export function adminFlowReducer(state, action) {
         ? { ...state, ...NO_GATE, screen: 'supPin', pending: 'abandon' }
         : state;
     case 'PIN_KEY':
-      return state.screen === 'supPin' ? pinKey(state, action.key) : state;
-    case 'PIN_RESULT': {
-      if (state.screen !== 'supPin' || !state.pinCheck) {
+      return state.screen === 'supPin' ||
+        state.screen === 'adminPin' ||
+        state.screen === 'newPin'
+        ? pinKey(state, action.key)
+        : state;
+    case 'PIN_SENT':
+      if (!state.pinCheck || state.pinCheck.id !== action.id) {
         return state;
       }
-      const r = action.result || {};
-      if (r.ok !== true) {
-        return {
-          ...state,
-          pin: '',
-          pinCheck: null,
-          pinError: r.locked
-            ? { kind: 'locked', retryAfterSec: r.retryAfterSec || 0 }
-            : { kind: 'wrong' },
-        };
-      }
-      // The native window is open for one call: run the action now.
-      return state.pending === 'abandon'
-        ? { ...state, ...NO_GATE, screen: 'abandon', abandonBusy: true }
-        : { ...state, ...NO_GATE, screen: 'tools', lookupBusy: true };
-    }
+      return {
+        ...state,
+        pin: '',
+        pinCheck: { id: state.pinCheck.id, purpose: state.pinCheck.purpose },
+      };
+    case 'PIN_RESULT':
+      return pinResult(state, action);
     case 'LOOKUP_RESET_DONE':
       return {
         ...state,
@@ -440,6 +676,24 @@ export function adminFlowReducer(state, action) {
         abandonError: action.code || 'E_INTERNAL',
       };
     case 'BACKGROUND':
+    case 'IDLE':
+      // Background, and inactivity in the foreground (PD-063): the same
+      // lock. Admin device: admin home and its screens lock (PD-086 AC5b).
+      // The A01 agent flow locks itself on its agent PIN.
+      if (state.screen === 'creating') {
+        // L4: creation finishes behind the admin PIN.
+        return { ...state, createInterrupted: true };
+      }
+      if (
+        state.role === 'admin' &&
+        ADMIN_LOCKED_SCREENS.includes(state.screen)
+      ) {
+        return adminLock(state);
+      }
+      // New-event PINs typed so far are dropped (back to the form).
+      if (state.screen === 'newPin') {
+        return { ...state, ...NO_GATE, screen: 'create' };
+      }
       // Leaving the app ends any supervisor screen and typed PIN.
       return SUPERVISOR_SCREENS.includes(state.screen) &&
         !state.abandonBusy &&
